@@ -16,8 +16,32 @@
 #define DGT_ERR_I2C -2          /* Bus stuck or timed out */
 #define DGT_ERR_RETRY -3        /* Collision, or no ack received */
 #define DGT_ERR_CLOCK_OFF -7    /* Address not acked, clock probably off */
+#define DGT_ERR_INVALID_ARG -8  /* Not in dgtpi: argument out of range, nothing sent */
 
 #define DGT_DISPLAY_CHARS 11
+
+/* Run mode of one side of the clock */
+typedef enum
+{
+  DGT_RUN_STOP = 0,
+  DGT_RUN_DOWN = 1, /* Counts down */
+  DGT_RUN_UP = 2    /* Counts up */
+} dgt_run_t;
+
+typedef struct
+{
+  uint8_t hours;
+  uint8_t minutes;
+  uint8_t seconds;
+} dgt_side_time_t;
+
+/* What the clock last reported in its time and button frames */
+typedef struct
+{
+  dgt_side_time_t left;
+  dgt_side_time_t right;
+  uint8_t lever; /* 0 or 1, which side is which still to be checked */
+} dgt_clock_state_t;
 
 /* Call when a frame received on the slave I2C ends (stop condition), with the
    bytes after the address byte. Safe to call from interrupt context. */
@@ -30,6 +54,19 @@ int DGT3000_Configure(void);
 
 /* Clear the display, then show text (up to 11 characters, padded with spaces). */
 int DGT3000_Display(const char *text, uint8_t beep, uint8_t left_dots, uint8_t right_dots);
+
+/* Set the time of both sides (hours 0-9, minutes and seconds 0-59) and start
+   or stop each one. The clock must be in mode 25, see DGT3000_Configure(). */
+int DGT3000_SetNRun(dgt_run_t left_run, uint8_t left_hours, uint8_t left_minutes, uint8_t left_seconds,
+                    dgt_run_t right_run, uint8_t right_hours, uint8_t right_minutes, uint8_t right_seconds);
+
+/* Change the run modes, keeping the times the clock last reported.
+   DGT_ERR_RETRY if no time frame has been received yet. */
+int DGT3000_Run(dgt_run_t left_run, dgt_run_t right_run);
+
+/* Copy the latest times and lever position. Returns 0 if no time frame has
+   been received yet, 1 otherwise. Not for interrupt context. */
+int DGT3000_GetState(dgt_clock_state_t *state);
 
 /* Single attempts, without retries */
 int DGT3000_EndDisplay(void);

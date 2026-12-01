@@ -37,6 +37,7 @@ extern "C" {
 /* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
 extern char usb_buffer[12];
+extern volatile uint8_t usb_text_ready; /* Set when new text is in usb_buffer */
 /* USER CODE END ET */
 
 /* Exported constants --------------------------------------------------------*/

@@ -37,8 +37,27 @@ TIME_LEVER = 18
 btn_held = 0
 
 # Last known lever position, 0 or 1, None until the first frame that has it.
-# Time frames and button frames both carry it.
 lever = None
+
+# String to byte conversion
+USB_CMD_DISPLAY = ord("D")
+
+# Icon bits, as DGT_ICON_* in opendgtlib.h
+ICON_FLAG = 0x01
+ICON_WHITE_KING = 0x02
+ICON_BLACK_KING = 0x04
+ICON_COLON = 0x08
+ICON_DOT = 0x10
+ICON_EXTRA_DOT = 0x20  # Left side only
+
+# Checkboxes shown for each side of the display
+LEFT_ICONS = [(ICON_FLAG, "Flag"), (ICON_WHITE_KING, "White king"), (ICON_BLACK_KING, "Black king"),
+              (ICON_COLON, "Colon"), (ICON_DOT, "Dot"), (ICON_EXTRA_DOT, "Extra dot")]
+RIGHT_ICONS = [(ICON_FLAG, "Flag"), (ICON_WHITE_KING, "White king"), (ICON_BLACK_KING, "Black king"),
+               (ICON_COLON, "Colon"), (ICON_DOT, "Dot")]
+
+# Beep length in 62.5 ms units, as picochess uses
+BEEP_UNITS = 3
 
 DGT_CMD_NAMES = {
     0x06: "Display",
@@ -76,12 +95,39 @@ def send_str():
         win_title = "RX complete!"
         msg = f"{rx_str} has been sent!"
 
-        ser.write(rx_str.encode("utf-8"))
-        log_line(f'TX  "{rx_str}"')
+        beep = BEEP_UNITS if beep_var.get() else 0
+        left = icon_bits(left_icon_vars)
+        right = icon_bits(right_icon_vars)
+
+        ser.write(bytes([USB_CMD_DISPLAY, beep, left, right]) + rx_str.encode("utf-8"))
+        log_line(f'TX  "{rx_str}"  beep {beep}, icons L {left:02X} R {right:02X}')
 
     win_handler.title(win_title)
     label_handler = tk.Label(win_handler, text=msg)
     label_handler.pack()
+
+
+def icon_bits(icon_vars):
+
+    # icon_vars: {bit: BooleanVar}, as icon_checkboxes() returns
+    bits = 0
+    for bit, var in icon_vars.items():
+        if var.get():
+            bits |= bit
+    return bits
+
+
+def icon_checkboxes(parent, title, icons, first_row):
+
+    # A label, then one checkbox per icon below it. Returns {bit: BooleanVar}
+    # and the next free row.
+    tk.Label(parent, text=title).grid(row=first_row, column=0, sticky="w")
+    icon_vars = {}
+    for i, (bit, name) in enumerate(icons):
+        var = tk.BooleanVar()
+        tk.Checkbutton(parent, text=name, variable=var).grid(row=first_row + 1 + i, column=0, sticky="w")
+        icon_vars[bit] = var
+    return icon_vars, first_row + 1 + len(icons)
 
 
 def log_line(line):
@@ -140,8 +186,6 @@ def lever_event(position):
 
 def button_events(frame):
 
-    # Same rules as the button case of dgt3000Receive(). The code in brackets is
-    # the value dgt3000GetButton() would return for the event.
     global btn_held
 
     if len(frame) <= BTN_TIME:
@@ -228,6 +272,16 @@ txt_field_handler = tk.Text(frm_handle)
 txt_field_handler.grid(row=1, column=0)
 rx_field_handler = tk.Text(frm_handle, width=110, height=15, state="disabled")
 rx_field_handler.grid(row=2, column=0)
+
+# Display options, applied with the next Send
+opt_frm_handle = tk.Frame(frm_handle)
+opt_frm_handle.grid(row=1, column=2, sticky="n")
+
+beep_var = tk.BooleanVar()
+tk.Checkbutton(opt_frm_handle, text="Beep", variable=beep_var).grid(row=0, column=0, sticky="w")
+
+left_icon_vars, next_row = icon_checkboxes(opt_frm_handle, "Left", LEFT_ICONS, 1)
+right_icon_vars, _ = icon_checkboxes(opt_frm_handle, "Right", RIGHT_ICONS, next_row)
 
 
 def main():

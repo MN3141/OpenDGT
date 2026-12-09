@@ -21,6 +21,10 @@
 #define DGT_CMD_SET_CC 0x0F
 #define DGT_ACK_POSITIVE 0x08
 
+/* Icon bits each side of the display has, see DGT_ICON_* */
+#define DGT_ICONS_LEFT 0x3F /* Only the left side has DGT_ICON_EXTRA_DOT */
+#define DGT_ICONS_RIGHT 0x1F
+
 /* Time frame: left and right hours (low nibble), BCD minutes and seconds, and
    the lever in bit 0 of DGT_TIME_LEVER. Indices are one less than the rm[]
    ones in dgtpi's dgt3000.c, which puts the address byte in front. */
@@ -256,9 +260,11 @@ int DGT3000_SetDisplay(const char *text, uint8_t beep, uint8_t left_dots, uint8_
   for (int i = 0; text != NULL && i < DGT_DISPLAY_CHARS && text[i] != '\0'; i++)
     display_frame[3 + i] = (uint8_t)text[i];
 
-  display_frame[15] = beep;
-  display_frame[17] = left_dots;
-  display_frame[18] = right_dots;
+  /* Out of range values are clamped rather than refused, so a long beep or an
+     unknown icon bit still shows the text */
+  display_frame[15] = (beep > DGT_BEEP_MAX) ? DGT_BEEP_MAX : beep;
+  display_frame[17] = left_dots & DGT_ICONS_LEFT;
+  display_frame[18] = right_dots & DGT_ICONS_RIGHT;
   display_frame[19] = DGT_Crc(DGT_ADDR8(DGT_CLOCK_ADDR7), display_frame, sizeof(display_frame) - 1);
 
   int e = DGT_SendCommand(display_frame, sizeof(display_frame), &status);

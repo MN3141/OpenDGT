@@ -20,6 +20,20 @@
 
 #define DGT_DISPLAY_CHARS 11
 
+/* Icons and dots for the left_dots and right_dots */
+#define DGT_ICON_NONE 0x00
+#define DGT_ICON_FLAG 0x01
+#define DGT_ICON_WHITE_KING 0x02
+#define DGT_ICON_BLACK_KING 0x04
+#define DGT_ICON_COLON 0x08
+#define DGT_ICON_DOT 0x10
+#define DGT_ICON_EXTRA_DOT 0x20 /* Left side only */
+
+/* The beep argument is a duration in units of 62.5 ms, 0 for none.
+   DGT_BEEP_MS() converts milliseconds, rounding down. */
+#define DGT_BEEP_MAX 48 /* 3 s */
+#define DGT_BEEP_MS(ms) ((uint8_t)(((ms) * 2) / 125))
+
 /* Run mode of one side of the clock */
 typedef enum
 {
@@ -52,7 +66,8 @@ void DGT3000_WakeClock(void);
 /* Get the clock into mode 25, switching to central control if needed. */
 int DGT3000_Configure(void);
 
-/* Clear the display, then show text (up to 11 characters, padded with spaces). */
+/* Clear the display, then show text (up to 11 characters, padded with spaces).
+   beep is clamped to DGT_BEEP_MAX, icon bits a side does not have are dropped. */
 int DGT3000_Display(const char *text, uint8_t beep, uint8_t left_dots, uint8_t right_dots);
 
 /* Set the time of both sides (hours 0-9, minutes and seconds 0-59) and start

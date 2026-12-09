@@ -51,7 +51,7 @@ I2C_HandleTypeDef hi2c1;
 I2C_HandleTypeDef hi2c2;
 
 /* USER CODE BEGIN PV */
-char usb_buffer[12];
+uint8_t usb_buffer[USB_DISPLAY_MAX_LEN + 1];
 volatile uint8_t usb_text_ready;
 /* USER CODE END PV */
 
@@ -148,15 +148,16 @@ int main(void)
     /* Only when the PC sent new text, so each ack seen there answers it */
     if (usb_text_ready)
     {
-      char text[sizeof(usb_buffer)];
+      uint8_t packet[sizeof(usb_buffer)];
 
       /* The USB interrupt may write new text at any time */
       __disable_irq();
-      memcpy(text, usb_buffer, sizeof(text));
+      memcpy(packet, usb_buffer, sizeof(packet));
       usb_text_ready = 0;
       __enable_irq();
 
-      DGT3000_Display(text, 0, 0, 0);
+      DGT3000_Display((const char *)&packet[USB_DISPLAY_TEXT], packet[USB_DISPLAY_BEEP],
+                      packet[USB_DISPLAY_LEFT_ICONS], packet[USB_DISPLAY_RIGHT_ICONS]);
     }
   }
   /* USER CODE END 3 */

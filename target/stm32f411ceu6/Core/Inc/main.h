@@ -36,8 +36,17 @@ extern "C" {
 
 /* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
-extern char usb_buffer[12];
-extern volatile uint8_t usb_text_ready; /* Set when new text is in usb_buffer */
+/* Display packet from the PC (OpenDGTCom.py): 'D', beep, left icons, right
+   icons, then up to 11 characters of text. Stored with a '\0' after the text. */
+#define USB_CMD_DISPLAY 'D'
+#define USB_DISPLAY_BEEP 1
+#define USB_DISPLAY_LEFT_ICONS 2
+#define USB_DISPLAY_RIGHT_ICONS 3
+#define USB_DISPLAY_TEXT 4
+#define USB_DISPLAY_MAX_LEN (USB_DISPLAY_TEXT + 11)
+
+extern uint8_t usb_buffer[USB_DISPLAY_MAX_LEN + 1];
+extern volatile uint8_t usb_text_ready; /* Set when a new packet is in usb_buffer */
 /* USER CODE END ET */
 
 /* Exported constants --------------------------------------------------------*/

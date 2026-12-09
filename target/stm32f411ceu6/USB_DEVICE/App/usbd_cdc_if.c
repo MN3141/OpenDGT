@@ -261,7 +261,7 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-  if (*Len > 0 && *Len <= DGT_DISPLAY_CHARS)
+  if (*Len >= USB_DISPLAY_TEXT && *Len <= USB_DISPLAY_MAX_LEN && Buf[0] == USB_CMD_DISPLAY)
   {
     memcpy(usb_buffer, Buf, *Len);
     usb_buffer[*Len] = '\0';

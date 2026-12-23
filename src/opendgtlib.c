@@ -12,16 +12,35 @@
 #define DGT_BROADCAST_ADDR8 0x00
 
 #define DGT_MSG_ACK 0x01
+#define DGT_MSG_TIME 0x04
+#define DGT_MSG_BUTTON 0x05
 #define DGT_CMD_DISPLAY 0x06
 #define DGT_CMD_END_DISPLAY 0x07
+#define DGT_CMD_SET_N_RUN 0x0A
 #define DGT_CMD_CHANGE_STATE 0x0B
 #define DGT_CMD_SET_CC 0x0F
 #define DGT_ACK_POSITIVE 0x08
+
+/* Icon bits each side of the display has, see DGT_ICON_* */
+#define DGT_ICONS_LEFT 0x3F /* Only the left side has DGT_ICON_EXTRA_DOT */
+#define DGT_ICONS_RIGHT 0x1F
+
+/* Time frame: left and right hours (low nibble), BCD minutes and seconds, and
+   the lever in bit 0 of DGT_TIME_LEVER. Indices are one less than the rm[]
+   ones in dgtpi's dgt3000.c, which puts the address byte in front. */
+#define DGT_TIME_LEFT 4
+#define DGT_TIME_RIGHT 10
+#define DGT_TIME_LEVER 18
+
+/* Button frame: new button state, lever in DGT_BUTTON_LEVER */
+#define DGT_BUTTON_NEW 3
+#define DGT_BUTTON_LEVER 0x40
 
 #define DGT_TX_TIMEOUT_MS 10
 #define DGT_ACK_TIMEOUT_MS 50
 #define DGT_CONFIGURE_ATTEMPTS 6
 #define DGT_DISPLAY_ATTEMPTS 3
+#define DGT_SET_N_RUN_ATTEMPTS 3
 
 #define DGT_COMMAND_DELAY_MS 25
 #define DGT_RETRY_DELAY_MS 100
@@ -68,6 +87,13 @@ static const uint8_t crc_table[256] = {
 static volatile uint8_t dgt_ack_cmd;
 static volatile uint8_t dgt_ack_status;
 
+/* Latest times and lever, written from the receive interrupt. The writer makes
+   dgt_state_seq odd while it changes dgt_state, so DGT3000_GetState() can tell
+   when it read half of an update and has to read again. */
+static volatile dgt_clock_state_t dgt_state;
+static volatile uint32_t dgt_state_seq;
+static volatile uint8_t dgt_state_valid; /* Set by the first time frame */
+
 static uint8_t DGT_Crc(uint8_t addr_byte, const uint8_t *frame, uint16_t length)
 {
   uint8_t crc = crc_table[addr_byte];
@@ -78,12 +104,25 @@ static uint8_t DGT_Crc(uint8_t addr_byte, const uint8_t *frame, uint16_t length)
   return crc;
 }
 
-/* Ack frame: source, length (counts the address byte), type, command, status,
-   ..., crc. The CRC is seeded with the address the frame was sent to: ours,
-   or 0x00 for broadcasts (general call), which the display acks use. */
+static uint8_t DGT_FromBcd(uint8_t bcd)
+{
+  return (uint8_t)((bcd >> 4) * 10 + (bcd & 0x0F));
+}
+
+static void DGT_DecodeSide(const uint8_t *bytes, volatile dgt_side_time_t *side)
+{
+  side->hours = bytes[0] & 0x0F;
+  side->minutes = DGT_FromBcd(bytes[1]);
+  side->seconds = DGT_FromBcd(bytes[2]);
+}
+
+/* Frames: source, length (counts the address byte), type, ..., crc. The CRC
+   is seeded with the address the frame was sent to: ours, or 0x00 for
+   broadcasts (general call), which the display acks use.
+   Ack: command and status after the type. */
 void DGT3000_OnFrameReceived(const uint8_t *frame, uint16_t len)
 {
-  if (frame == NULL || len < 6 || frame[1] != len + 1 || frame[2] != DGT_MSG_ACK)
+  if (frame == NULL || len < 4 || frame[1] != len + 1)
     return;
 
   uint8_t crc = frame[len - 1];
@@ -91,8 +130,59 @@ void DGT3000_OnFrameReceived(const uint8_t *frame, uint16_t len)
       DGT_Crc(DGT_BROADCAST_ADDR8, frame, len - 1) != crc)
     return;
 
-  dgt_ack_status = frame[4];
-  dgt_ack_cmd = frame[3]; /* Last: DGT_SendCommand() waits on this one */
+  switch (frame[2])
+  {
+  case DGT_MSG_ACK:
+    if (len < 6)
+      return;
+    dgt_ack_status = frame[4];
+    dgt_ack_cmd = frame[3]; /* Last: DGT_SendCommand() waits on this one */
+    break;
+
+  case DGT_MSG_TIME:
+    if (len <= DGT_TIME_LEVER)
+      return;
+    dgt_state_seq++;
+    DGT_DecodeSide(&frame[DGT_TIME_LEFT], &dgt_state.left);
+    DGT_DecodeSide(&frame[DGT_TIME_RIGHT], &dgt_state.right);
+    dgt_state.lever = frame[DGT_TIME_LEVER] & 1;
+    dgt_state_seq++;
+    dgt_state_valid = 1;
+    break;
+
+  case DGT_MSG_BUTTON:
+    /* Carries the lever too, as bit 0x40 (the time frames' bit 0) */
+    if (len <= DGT_BUTTON_NEW)
+      return;
+    dgt_state_seq++;
+    dgt_state.lever = (frame[DGT_BUTTON_NEW] & DGT_BUTTON_LEVER) ? 1 : 0;
+    dgt_state_seq++;
+    break;
+
+  default:
+    break;
+  }
+}
+
+int DGT3000_GetState(dgt_clock_state_t *state)
+{
+  if (state == NULL || !dgt_state_valid)
+    return 0;
+
+  uint32_t seq;
+  do
+  {
+    seq = dgt_state_seq;
+    state->left.hours = dgt_state.left.hours;
+    state->left.minutes = dgt_state.left.minutes;
+    state->left.seconds = dgt_state.left.seconds;
+    state->right.hours = dgt_state.right.hours;
+    state->right.minutes = dgt_state.right.minutes;
+    state->right.seconds = dgt_state.right.seconds;
+    state->lever = dgt_state.lever;
+  } while ((seq & 1) || seq != dgt_state_seq);
+
+  return 1;
 }
 
 void DGT3000_WakeClock(void)
@@ -170,9 +260,11 @@ int DGT3000_SetDisplay(const char *text, uint8_t beep, uint8_t left_dots, uint8_
   for (int i = 0; text != NULL && i < DGT_DISPLAY_CHARS && text[i] != '\0'; i++)
     display_frame[3 + i] = (uint8_t)text[i];
 
-  display_frame[15] = beep;
-  display_frame[17] = left_dots;
-  display_frame[18] = right_dots;
+  /* Out of range values are clamped rather than refused, so a long beep or an
+     unknown icon bit still shows the text */
+  display_frame[15] = (beep > DGT_BEEP_MAX) ? DGT_BEEP_MAX : beep;
+  display_frame[17] = left_dots & DGT_ICONS_LEFT;
+  display_frame[18] = right_dots & DGT_ICONS_RIGHT;
   display_frame[19] = DGT_Crc(DGT_ADDR8(DGT_CLOCK_ADDR7), display_frame, sizeof(display_frame) - 1);
 
   int e = DGT_SendCommand(display_frame, sizeof(display_frame), &status);
@@ -209,6 +301,69 @@ int DGT3000_Display(const char *text, uint8_t beep, uint8_t left_dots, uint8_t r
       break;
   }
   return e;
+}
+
+static uint8_t DGT_ToBcd(uint8_t value)
+{
+  return (uint8_t)(((value / 10) << 4) | (value % 10));
+}
+
+static int DGT_SideValid(dgt_run_t run, uint8_t hours, uint8_t minutes, uint8_t seconds)
+{
+  return run <= DGT_RUN_UP && hours <= 9 && minutes <= 59 && seconds <= 59;
+}
+
+/* Set both times and run modes, as dgt3000SetNRun() does: three attempts,
+   reconfiguring the clock when it refuses because it is not in mode 25. */
+int DGT3000_SetNRun(dgt_run_t left_run, uint8_t left_hours, uint8_t left_minutes, uint8_t left_seconds,
+                    dgt_run_t right_run, uint8_t right_hours, uint8_t right_minutes, uint8_t right_seconds)
+{
+  if (!DGT_SideValid(left_run, left_hours, left_minutes, left_seconds) ||
+      !DGT_SideValid(right_run, right_hours, right_minutes, right_seconds))
+    return DGT_ERR_INVALID_ARG;
+
+  /* source, length, command, left h/m/s, right h/m/s, run modes, crc.
+     Hours are binary, minutes and seconds BCD. */
+  uint8_t set_n_run_frame[] = {0x20, 0x0C, DGT_CMD_SET_N_RUN,
+                               left_hours, DGT_ToBcd(left_minutes), DGT_ToBcd(left_seconds),
+                               right_hours, DGT_ToBcd(right_minutes), DGT_ToBcd(right_seconds),
+                               (uint8_t)(left_run | (right_run << 2)), 0x00};
+  set_n_run_frame[10] = DGT_Crc(DGT_ADDR8(DGT_CLOCK_ADDR7), set_n_run_frame, sizeof(set_n_run_frame) - 1);
+
+  int e = DGT_ERR_I2C;
+
+  for (int i = 0; i < DGT_SET_N_RUN_ATTEMPTS; i++)
+  {
+    if (i > 0)
+      dgt_port_delay_ms(DGT_RETRY_DELAY_MS);
+
+    uint8_t status = 0;
+    e = DGT_SendCommand(set_n_run_frame, sizeof(set_n_run_frame), &status);
+    if (e != DGT_OK)
+      continue;
+
+    if (status == DGT_ACK_POSITIVE)
+      return DGT_OK;
+
+    /* Refused: not in mode 25 */
+    e = DGT_ERR_NEGATIVE_ACK;
+    (void)DGT3000_Configure();
+  }
+
+  return e;
+}
+
+/* Change the run modes and keep the times, as dgt3000Run() does: the latest
+   times the clock reported are sent back with the new run modes. */
+int DGT3000_Run(dgt_run_t left_run, dgt_run_t right_run)
+{
+  dgt_clock_state_t state;
+
+  if (!DGT3000_GetState(&state))
+    return DGT_ERR_RETRY; /* No time frame yet, nothing to keep */
+
+  return DGT3000_SetNRun(left_run, state.left.hours, state.left.minutes, state.left.seconds,
+                         right_run, state.right.hours, state.right.minutes, state.right.seconds);
 }
 
 /* Returns DGT_ERR_NEGATIVE_ACK if the clock is not in central control. */

@@ -25,6 +25,8 @@
 #include "opendgtlib.h"
 #include "dgt_port.h"
 
+#include <string.h>
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -34,7 +36,9 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+/* Lever bit value that starts the right side. A guess: if the lever starts
+   the wrong side, change this to 0. */
+#define LEVER_RIGHT_RUNS 1
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -47,7 +51,8 @@ I2C_HandleTypeDef hi2c1;
 I2C_HandleTypeDef hi2c2;
 
 /* USER CODE BEGIN PV */
-char usb_buffer[12];
+uint8_t usb_buffer[USB_DISPLAY_MAX_LEN + 1];
+volatile uint8_t usb_text_ready;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -61,7 +66,27 @@ static void MX_I2C2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* In mode 25 the clock only reports the lever, so start the side the lever
+   now points at and stop the other, keeping both times. The first position
+   seen is only remembered: the clocks start once the lever is moved. */
+static void HandleLever(void)
+{
+  static int8_t last_lever = -1;
+  dgt_clock_state_t state;
 
+  if (!DGT3000_GetState(&state) || state.lever == last_lever)
+    return;
+
+  if (last_lever >= 0)
+  {
+    int right_runs = (state.lever == LEVER_RIGHT_RUNS);
+    /* On failure, keep last_lever so the next pass of the loop tries again */
+    if (DGT3000_Run(right_runs ? DGT_RUN_STOP : DGT_RUN_DOWN,
+                    right_runs ? DGT_RUN_DOWN : DGT_RUN_STOP) != DGT_OK)
+      return;
+  }
+  last_lever = (int8_t)state.lever;
+}
 /* USER CODE END 0 */
 
 /**
@@ -101,8 +126,12 @@ int main(void)
   DGT3000_WakeClock();
   /* Like dgtpi, try the display even if configuring reported a failure */
   volatile int configure_status = DGT3000_Configure();
+  /* 10 minutes each, both stopped until the lever is moved */
+  volatile int set_n_run_status = DGT3000_SetNRun(DGT_RUN_STOP, 0, 10, 0,
+                                                  DGT_RUN_STOP, 0, 10, 0);
   volatile int display_status = DGT3000_Display("1999", 0, 0, 0);
   (void)configure_status;
+  (void)set_n_run_status;
   (void)display_status;
   /* USER CODE END 2 */
 
@@ -111,9 +140,25 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-    HAL_Delay(1000);
-    DGT3000_Display(usb_buffer,0,0,0);
+
     /* USER CODE BEGIN 3 */
+    DGT_Port_ForwardFrames();
+    HandleLever();
+
+    /* Only when the PC sent new text, so each ack seen there answers it */
+    if (usb_text_ready)
+    {
+      uint8_t packet[sizeof(usb_buffer)];
+
+      /* The USB interrupt may write new text at any time */
+      __disable_irq();
+      memcpy(packet, usb_buffer, sizeof(packet));
+      usb_text_ready = 0;
+      __enable_irq();
+
+      DGT3000_Display((const char *)&packet[USB_DISPLAY_TEXT], packet[USB_DISPLAY_BEEP],
+                      packet[USB_DISPLAY_LEFT_ICONS], packet[USB_DISPLAY_RIGHT_ICONS]);
+    }
   }
   /* USER CODE END 3 */
 }

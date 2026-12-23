@@ -261,9 +261,11 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-  if(*Len <= 11)
+  if (*Len >= USB_DISPLAY_TEXT && *Len <= USB_DISPLAY_MAX_LEN && Buf[0] == USB_CMD_DISPLAY)
   {
-    strcpy(usb_buffer,Buf);
+    memcpy(usb_buffer, Buf, *Len);
+    usb_buffer[*Len] = '\0';
+    usb_text_ready = 1;
   }
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);

@@ -1,7 +1,7 @@
 import tkinter as tk
 import serial
 
-# Change to COM if Windows is used
+# On Windows, change to a COM port, e.g. COM3
 SERIAL_PORT = "/dev/ttyACM0"
 BAUD_RATE = 9600
 SERIAL_TIMEOUT_S = 1
@@ -43,8 +43,8 @@ BTN_PLAY_PAUSE = 0x04
 BTN_PLUS = 0x08
 BTN_FORWARD = 0x10
 
-# Shifts that build the event codes, as dgt3000.c: ON/OFF becomes 0xA0 and the
-# lever 0xC0 when the second state bit is set
+# Shifts that build the event codes, as dgt3000.c: ON/OFF becomes 0xA0 when the
+# old state bit is set, and the lever 0xC0 when the new position is 1
 ON_OFF_CODE_SHIFT = 2
 LEVER_CODE_SHIFT = 7
 
@@ -140,14 +140,40 @@ DGT_CMD_NAMES = {
     DGT_CMD_SET_CC: "Set CC",
 }
 
+HELP_WRAP_PX = 460  # Longer lines wrap at this width
+
+HELP_TEXT = """\
+OpenDGTCom
+
+OpenDGTCom is a simple client for controlling a DGT3000 chess clock.
+You can fill in the 11 available symbol slots (together with colons and
+dots), set the flags and kings for either player, and get a beep from
+the clock. You can also see the bytes the clock sends to the MCU over I2C.
+
+Sending text:
+Since the LCD has 11 character positions, most alphanumeric characters
+should work, with the exception of some, such as parentheses or '$'.
+Lowercase letters are converted to uppercase automatically for clearer text.
+
+Log window
+  - TX: What the PC sends to the MCU (text, beep and icons)
+  - RX: Frames from the clock, forwarded by the MCU
+"""
+
 
 def help_btn_cmd():
 
-    global _help_win_instances
-    if _help_win_instances == 0:
-        _help_win_instances = _help_win_instances + 1
-        win = tk.Toplevel()
-        win.title("OpenDGTCom Help")
+    global help_win
+    # Only one Help window: bring the open one to the front
+    if help_win is not None and help_win.winfo_exists():
+        help_win.lift()
+        help_win.focus_set()
+        return
+
+    help_win = tk.Toplevel()
+    help_win.title("OpenDGTCom Help")
+    tk.Label(help_win, text=HELP_TEXT, justify="left",
+             wraplength=HELP_WRAP_PX).pack(padx=12, pady=12)
 
 
 def send_str():
@@ -190,7 +216,7 @@ def focus_cell(index):
 
 def set_cell(index, char):
 
-    # The clock's lower case letters cannot be told apart
+    # The clock cannot show lower case letters distinctly, so use upper case
     cells[index].delete(0, "end")
     cells[index].insert(0, char.upper())
 
@@ -278,7 +304,7 @@ def display_toggles(parent, side_vars):
 
 def icon_bits(icon_vars):
 
-    # icon_vars: {bit: BooleanVar}, as icon_checkboxes() returns
+    # icon_vars: {bit: BooleanVar}, the first value icon_checkboxes() returns
     bits = 0
     for bit, var in icon_vars.items():
         if var.get():
@@ -391,7 +417,7 @@ def button_events(frame):
 
 def show_frame(frame):
 
-    # Left justified string
+    # Left-justified string
     label = frame_label(frame).ljust(LABEL_WIDTH)
     hex_bytes = frame.hex(" ").upper()
     log_line(f"RX  {label} {hex_bytes}")
@@ -431,7 +457,7 @@ def poll_serial():
     root.after(RX_POLL_MS, poll_serial)
 
 
-_help_win_instances = 0
+help_win = None
 
 root = tk.Tk()
 root.title("OpenDGTCom")

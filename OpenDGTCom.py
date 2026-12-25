@@ -86,19 +86,41 @@ ICON_COLON = 0x08
 ICON_DOT = 0x10
 ICON_EXTRA_DOT = 0x20  # Left side only
 
-# Checkboxes shown for each side of the display
-LEFT_ICONS = [(ICON_FLAG, "Flag"), (ICON_WHITE_KING, "White king"), (ICON_BLACK_KING, "Black king"),
-              (ICON_COLON, "Colon"), (ICON_DOT, "Dot"), (ICON_EXTRA_DOT, "Extra dot")]
-RIGHT_ICONS = [(ICON_FLAG, "Flag"), (ICON_WHITE_KING, "White king"), (ICON_BLACK_KING, "Black king"),
-               (ICON_COLON, "Colon"), (ICON_DOT, "Dot")]
+# Checkboxes shown beside the display, for both sides
+KING_ICONS = [(ICON_WHITE_KING, "White king"), (ICON_BLACK_KING, "Black king")]
+
+# The other icons are toggles placed around the input cells, as on the LCD in
+# the DGT3000 manual
+LEFT = 0
+RIGHT = 1
+
+FLAG_SYMBOL = "\u2691"
+FLAGS = [(LEFT, 0), (RIGHT, 10)]  # (side, cell below the flag)
+
+# For each gap that has icons: the cell before it, the side, then the icons
+# from top to bottom. A dot alone sits at the bottom of the gap.
+SEPARATORS = [(0, LEFT, [(ICON_COLON, ":"), (ICON_EXTRA_DOT, ".")]),
+              (2, LEFT, [(ICON_DOT, ".")]),
+              (6, RIGHT, [(ICON_COLON, ":")]),
+              (8, RIGHT, [(ICON_DOT, ".")])]
+
+TOGGLE_ON_COLOR = "gray55"
 
 # Beep length in 62.5 ms units, as picochess uses
 BEEP_UNITS = 3
 
 LABEL_WIDTH = 32
 
-# Longest text the DGT3000 can show
+# Character positions on the DGT3000 display, one input cell each
 MAX_SYMBOLS = 11
+
+# Width of an input cell, in characters
+CELL_WIDTH = 2
+CELL_FONT = ("TkFixedFont", 18)
+
+# Binding tag for pasting into a cell. A tag of its own, since Tk prefers the
+# <Key> binding over <<Paste>> when both are on the same one
+CELL_PASTE_TAG = "CellPaste"
 
 POPUP_SIZE = "680x480"
 LOG_WIDTH = 110  # In characters
@@ -129,34 +151,128 @@ def help_btn_cmd():
 
 def send_str():
 
-    global txt_field_handler
     global ser
-    rx_str = txt_field_handler.get("1.0", "end-1c")
-    str_len = len(rx_str)
+    # An empty cell is a blank on the display, so every character stays in place
+    rx_str = "".join(cell.get() or " " for cell in cells)
 
     win_handler = tk.Toplevel()
     win_handler.geometry(POPUP_SIZE)
 
-    if str_len > MAX_SYMBOLS:
-        win_title = "TX Error!"
-        msg = f"Please use less than {MAX_SYMBOLS} symbols! Currently you are trying to send {str_len} symbols."
-    elif not rx_str.isascii():
-        win_title = "TX Error!"
-        msg = "Please use only ASCII characters!"
-    else:
-        win_title = "RX complete!"
-        msg = f"{rx_str} has been sent!"
+    win_title = "RX complete!"
+    msg = f"{rx_str} has been sent!"
 
-        beep = BEEP_UNITS if beep_var.get() else 0
-        left = icon_bits(left_icon_vars)
-        right = icon_bits(right_icon_vars)
+    beep = BEEP_UNITS if beep_var.get() else 0
+    left = icon_bits(left_icon_vars)
+    right = icon_bits(right_icon_vars)
 
-        ser.write(bytes([USB_CMD_DISPLAY, beep, left, right]) + rx_str.encode("ascii"))
-        log_line(f'TX  "{rx_str}"  beep {beep}, icons L {left:02X} R {right:02X}')
+    ser.write(bytes([USB_CMD_DISPLAY, beep, left, right]) + rx_str.encode("ascii"))
+    log_line(f'TX  "{rx_str}"  beep {beep}, icons L {left:02X} R {right:02X}')
 
     win_handler.title(win_title)
     label_handler = tk.Label(win_handler, text=msg)
     label_handler.pack()
+
+
+def is_symbol(char):
+
+    # Printable ASCII, space included
+    return len(char) == 1 and char.isascii() and char.isprintable()
+
+
+def focus_cell(index):
+
+    # Stops at the first and last cell
+    cell = cells[max(0, min(index, MAX_SYMBOLS - 1))]
+    cell.focus_set()
+    cell.icursor("end")
+
+
+def set_cell(index, char):
+
+    # The clock's lower case letters cannot be told apart
+    cells[index].delete(0, "end")
+    cells[index].insert(0, char.upper())
+
+
+def cell_key(event, index):
+
+    # "break" keeps Tk from also applying its own editing to the cell
+    if event.keysym == "BackSpace":
+        # On an empty cell, erase the one before it
+        if not cells[index].get() and index > 0:
+            index -= 1
+        set_cell(index, "")
+        focus_cell(index)
+    elif event.keysym == "Left":
+        focus_cell(index - 1)
+    elif event.keysym == "Right":
+        focus_cell(index + 1)
+    elif is_symbol(event.char):
+        # Typing replaces the content and moves on
+        set_cell(index, event.char)
+        focus_cell(index + 1)
+    elif event.char and not event.char.isascii():
+        pass  # The clock cannot show it
+    else:
+        return None  # Tab, Delete, shortcuts
+    return "break"
+
+
+def cell_paste(event):
+
+    # Spread the pasted text over the cells, starting at this one
+    try:
+        text = event.widget.clipboard_get()
+    except tk.TclError:
+        return "break"  # Nothing to paste
+
+    index = cells.index(event.widget)
+    symbols = [char for char in text if is_symbol(char)][:MAX_SYMBOLS - index]
+    for offset, char in enumerate(symbols):
+        set_cell(index + offset, char)
+    focus_cell(index + len(symbols))
+    return "break"
+
+
+def symbol_cells(parent):
+
+    # One entry per display position, left to right
+    entries = []
+    for i in range(MAX_SYMBOLS):
+        entry = tk.Entry(parent, width=CELL_WIDTH, font=CELL_FONT, justify="center")
+        entry.grid(row=1, column=2 * i, padx=1)  # Odd columns: separators
+        entry.bind("<Key>", lambda event, index=i: cell_key(event, index))
+        entry.bindtags((CELL_PASTE_TAG,) + entry.bindtags())
+        # Middle click would put the whole selection in one cell
+        entry.bind("<<PasteSelection>>", lambda event: "break")
+        entries.append(entry)
+    parent.bind_class(CELL_PASTE_TAG, "<<Paste>>", cell_paste)
+    return entries
+
+
+def icon_toggle(parent, symbol):
+
+    # A button that stays pressed while its icon is on
+    var = tk.BooleanVar()
+    button = tk.Checkbutton(parent, text=symbol, variable=var, indicatoron=False,
+                            width=1, padx=2, pady=0, selectcolor=TOGGLE_ON_COLOR)
+    return button, var
+
+
+def display_toggles(parent, side_vars):
+
+    # Adds the flags and separators to the grid of the cells, and their
+    # variables to side_vars: ({bit: BooleanVar} left, right)
+    for side, cell in FLAGS:
+        button, side_vars[side][ICON_FLAG] = icon_toggle(parent, FLAG_SYMBOL)
+        button.grid(row=0, column=2 * cell)
+
+    for cell, side, icons in SEPARATORS:
+        gap = tk.Frame(parent)
+        gap.grid(row=1, column=2 * cell + 1, sticky="s")
+        for bit, symbol in icons:
+            button, side_vars[side][bit] = icon_toggle(gap, symbol)
+            button.pack()
 
 
 def icon_bits(icon_vars):
@@ -327,8 +443,10 @@ help_btn_handle.grid(row=0, column=2)
 send_btn_handle = tk.Button(frm_handle, text="Send", command=send_str)
 
 send_btn_handle.grid(row=1, column=1)
-txt_field_handler = tk.Text(frm_handle)
-txt_field_handler.grid(row=1, column=0)
+cell_frm_handle = tk.Frame(frm_handle)
+cell_frm_handle.grid(row=1, column=0)
+cells = symbol_cells(cell_frm_handle)
+focus_cell(0)
 rx_field_handler = tk.Text(frm_handle, width=LOG_WIDTH, height=LOG_HEIGHT, state="disabled")
 rx_field_handler.grid(row=2, column=0)
 
@@ -339,8 +457,9 @@ opt_frm_handle.grid(row=1, column=2, sticky="n")
 beep_var = tk.BooleanVar()
 tk.Checkbutton(opt_frm_handle, text="Beep", variable=beep_var).grid(row=0, column=0, sticky="w")
 
-left_icon_vars, next_row = icon_checkboxes(opt_frm_handle, "Left", LEFT_ICONS, 1)
-right_icon_vars, _ = icon_checkboxes(opt_frm_handle, "Right", RIGHT_ICONS, next_row)
+left_icon_vars, next_row = icon_checkboxes(opt_frm_handle, "Left", KING_ICONS, 1)
+right_icon_vars, _ = icon_checkboxes(opt_frm_handle, "Right", KING_ICONS, next_row)
+display_toggles(cell_frm_handle, (left_icon_vars, right_icon_vars))
 
 
 def main():

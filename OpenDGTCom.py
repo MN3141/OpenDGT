@@ -125,6 +125,7 @@ CELL_PASTE_TAG = "CellPaste"
 POPUP_SIZE = "680x480"
 LOG_WIDTH = 110  # In characters
 LOG_HEIGHT = 15  # In lines
+MIN_LOG_LINES = 3  # Still visible in the smallest window
 
 # Commands the clock acknowledges
 DGT_CMD_DISPLAY = 0x06
@@ -435,8 +436,15 @@ _help_win_instances = 0
 root = tk.Tk()
 root.title("OpenDGTCom")
 
+root.columnconfigure(0, weight=1)
+root.rowconfigure(0, weight=1)
+
 frm_handle = tk.Frame(root)
-frm_handle.grid()
+frm_handle.grid(sticky="nsew")
+# Extra space goes to the column and row of the log, which keeps the buttons and
+# options against the right edge
+frm_handle.columnconfigure(0, weight=1)
+frm_handle.rowconfigure(2, weight=1)
 
 help_btn_handle = tk.Button(frm_handle, text="Help", command=help_btn_cmd)
 help_btn_handle.grid(row=0, column=2)
@@ -448,7 +456,7 @@ cell_frm_handle.grid(row=1, column=0)
 cells = symbol_cells(cell_frm_handle)
 focus_cell(0)
 rx_field_handler = tk.Text(frm_handle, width=LOG_WIDTH, height=LOG_HEIGHT, state="disabled")
-rx_field_handler.grid(row=2, column=0)
+rx_field_handler.grid(row=2, column=0, sticky="nsew")
 
 # Display options, applied with the next Send
 opt_frm_handle = tk.Frame(frm_handle)
@@ -462,7 +470,20 @@ right_icon_vars, _ = icon_checkboxes(opt_frm_handle, "Right", KING_ICONS, next_r
 display_toggles(cell_frm_handle, (left_icon_vars, right_icon_vars))
 
 
+def set_min_size():
+
+    root.update_idletasks()
+    log_spare = rx_field_handler.winfo_reqwidth() - cell_frm_handle.winfo_reqwidth()
+    min_width = root.winfo_reqwidth() - max(0, log_spare)
+    hidden_lines = LOG_HEIGHT - MIN_LOG_LINES
+    line_height = rx_field_handler.winfo_reqheight() // LOG_HEIGHT
+    min_height = root.winfo_reqheight() - hidden_lines * line_height
+    root.minsize(min_width, min_height)
+
+
 def main():
+
+    set_min_size()
 
     # Schedule poll_serial to be called
     # after RX_POLL_MS

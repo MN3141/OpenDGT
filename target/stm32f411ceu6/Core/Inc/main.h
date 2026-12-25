@@ -69,6 +69,19 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 
 /* USER CODE BEGIN Private defines */
+#define LEVER_RIGHT_RUNS 1
+#define LEVER_UNKNOWN (-1) /* No lever position seen yet */
+
+/* Time each side starts with */
+#define START_TIME_HOURS 0
+#define START_TIME_MINUTES 10
+#define START_TIME_SECONDS 0
+
+/* Shown on the clock at power-up */
+#define STARTUP_TEXT "OpenDGT"
+#define STARTUP_BEEP 0
+#define STARTUP_LEFT_ICONS 0
+#define STARTUP_RIGHT_ICONS 0
 
 /* USER CODE END Private defines */
 

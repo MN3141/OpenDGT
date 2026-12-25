@@ -1,8 +1,11 @@
 import tkinter as tk
 import serial
 
-# Update based on your /dev/ directory
-ser = serial.Serial("/dev/ttyACM0", 9600, timeout=1)
+# Change to COM if Windows is used
+SERIAL_PORT = "/dev/ttyACM0"
+BAUD_RATE = 9600
+SERIAL_TIMEOUT_S = 1
+ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=SERIAL_TIMEOUT_S)
 ser.reset_input_buffer()
 
 RX_POLL_MS = 20
@@ -13,7 +16,18 @@ DGT_MSG_HELLO = 0x02
 DGT_MSG_TIME = 0x04
 DGT_MSG_BUTTON = 0x05
 
-# rm: Received Message (taken from original DGTPi)
+# Frame byte positions
+FRAME_LENGTH = 1
+FRAME_TYPE = 2
+ACK_CMD = 3
+ACK_STATUS = 4
+
+# The length byte also counts the I2C address byte, which is not forwarded
+ADDRESS_BYTES = 1
+MIN_FRAME_LEN = 2  # Source and length
+
+# rm: Received Message
+# Mapping for original DGTPi project
 BTN_NEW = 3   # rm[4]: button state now
 BTN_OLD = 4   # rm[5]: button state before
 BTN_TIME = 7  # rm[8]: sent with the release
@@ -22,16 +36,38 @@ BTN_FRONT_MASK = 0x1F
 BTN_ON_OFF = 0x20
 BTN_LEVER = 0x40
 
-# Front button bits as picochess names them, not yet checked on a clock
-BTN_NAMES = {0x01: "Back", 0x02: "Minus", 0x04: "Play/Pause", 0x08: "Plus", 0x10: "Forward"}
+# Front button bits
+BTN_BACK = 0x01
+BTN_MINUS = 0x02
+BTN_PLAY_PAUSE = 0x04
+BTN_PLUS = 0x08
+BTN_FORWARD = 0x10
 
-# Time frame bytes, one less than the rm[] index in dgt3000.c. Hours are in the
+# Shifts that build the event codes, as dgt3000.c: ON/OFF becomes 0xA0 and the
+# lever 0xC0 when the second state bit is set
+ON_OFF_CODE_SHIFT = 2
+LEVER_CODE_SHIFT = 7
+
+# Front button bits as picochess names them, not yet checked on a clock
+BTN_NAMES = {BTN_BACK: "Back", BTN_MINUS: "Minus", BTN_PLAY_PAUSE: "Play/Pause",
+             BTN_PLUS: "Plus", BTN_FORWARD: "Forward"}
+
+# Time frame bytes, one less than the rm[] index. Hours are in the
 # low nibble, minutes and seconds are BCD.
 TIME_LEFT = 4    # rm[5..7]: hours, minutes, seconds
 TIME_RIGHT = 10  # rm[11..13]
 
+# Offsets from TIME_LEFT and TIME_RIGHT
+HOURS = 0
+MINUTES = 1
+SECONDS = 2
+
+NIBBLE_BITS = 4
+LOW_NIBBLE_MASK = 0x0F
+
 # Time frame byte with the lever position in bit 0 (rm[19])
 TIME_LEVER = 18
+TIME_LEVER_MASK = 0x01
 
 # Front buttons pressed since the last release (dgtRx.buttonState)
 btn_held = 0
@@ -59,11 +95,26 @@ RIGHT_ICONS = [(ICON_FLAG, "Flag"), (ICON_WHITE_KING, "White king"), (ICON_BLACK
 # Beep length in 62.5 ms units, as picochess uses
 BEEP_UNITS = 3
 
+LABEL_WIDTH = 32
+
+# Longest text the DGT3000 can show
+MAX_SYMBOLS = 11
+
+POPUP_SIZE = "680x480"
+LOG_WIDTH = 110  # In characters
+LOG_HEIGHT = 15  # In lines
+
+# Commands the clock acknowledges
+DGT_CMD_DISPLAY = 0x06
+DGT_CMD_END_DISPLAY = 0x07
+DGT_CMD_CHANGE_STATE = 0x0B
+DGT_CMD_SET_CC = 0x0F
+
 DGT_CMD_NAMES = {
-    0x06: "Display",
-    0x07: "End display",
-    0x0B: "Change state",
-    0x0F: "Set CC",
+    DGT_CMD_DISPLAY: "Display",
+    DGT_CMD_END_DISPLAY: "End display",
+    DGT_CMD_CHANGE_STATE: "Change state",
+    DGT_CMD_SET_CC: "Set CC",
 }
 
 
@@ -80,17 +131,18 @@ def send_str():
 
     global txt_field_handler
     global ser
-    dgt3000_max_symbols = 11
-
     rx_str = txt_field_handler.get("1.0", "end-1c")
     str_len = len(rx_str)
 
     win_handler = tk.Toplevel()
-    win_handler.geometry("680x480")
+    win_handler.geometry(POPUP_SIZE)
 
-    if str_len > dgt3000_max_symbols:
+    if str_len > MAX_SYMBOLS:
         win_title = "TX Error!"
-        msg = f"Please use less than {dgt3000_max_symbols} symbols! Currently you are trying to send {str_len} symbols."
+        msg = f"Please use less than {MAX_SYMBOLS} symbols! Currently you are trying to send {str_len} symbols."
+    elif not rx_str.isascii():
+        win_title = "TX Error!"
+        msg = "Please use only ASCII characters!"
     else:
         win_title = "RX complete!"
         msg = f"{rx_str} has been sent!"
@@ -99,7 +151,7 @@ def send_str():
         left = icon_bits(left_icon_vars)
         right = icon_bits(right_icon_vars)
 
-        ser.write(bytes([USB_CMD_DISPLAY, beep, left, right]) + rx_str.encode("utf-8"))
+        ser.write(bytes([USB_CMD_DISPLAY, beep, left, right]) + rx_str.encode("ascii"))
         log_line(f'TX  "{rx_str}"  beep {beep}, icons L {left:02X} R {right:02X}')
 
     win_handler.title(win_title)
@@ -140,28 +192,31 @@ def log_line(line):
 
 def bcd(byte):
 
-    return (byte >> 4) * 10 + (byte & 0x0F)
+    tens = byte >> NIBBLE_BITS
+    units = byte & LOW_NIBBLE_MASK
+    return tens * 10 + units
 
 
 def clock_side(frame, start):
 
-    # As dgt3000GetTime(): hours, then BCD minutes and seconds
-    hours = frame[start] & 0x0F
-    return f"{hours}:{bcd(frame[start + 1]):02}:{bcd(frame[start + 2]):02}"
+    hours = frame[start + HOURS] & LOW_NIBBLE_MASK
+    minutes = bcd(frame[start + MINUTES])
+    seconds = bcd(frame[start + SECONDS])
+    return f"{hours}:{minutes:02}:{seconds:02}"
 
 
 def frame_label(frame):
 
     # Frame: source, length, type, ... crc
-    msg_type = frame[2] if len(frame) > 2 else None
+    msg_type = frame[FRAME_TYPE] if len(frame) > FRAME_TYPE else None
 
-    if msg_type == DGT_MSG_ACK and len(frame) >= 5:
-        cmd = frame[3]
+    if msg_type == DGT_MSG_ACK and len(frame) > ACK_STATUS:
+        cmd = frame[ACK_CMD]
         name = DGT_CMD_NAMES.get(cmd, "?")
-        return f"ACK {cmd:02X} {name}, status {frame[4]:02X}"
+        return f"ACK {cmd:02X} {name}, status {frame[ACK_STATUS]:02X}"
     if msg_type == DGT_MSG_HELLO:
         return "HELLO"
-    if msg_type == DGT_MSG_TIME and len(frame) > TIME_RIGHT + 2:
+    if msg_type == DGT_MSG_TIME and len(frame) > TIME_RIGHT + SECONDS:
         return f"TIME {clock_side(frame, TIME_LEFT)}  {clock_side(frame, TIME_RIGHT)}"
     if msg_type == DGT_MSG_BUTTON and len(frame) > BTN_OLD:
         return f"BUTTON {frame[BTN_OLD]:02X}>{frame[BTN_NEW]:02X}"
@@ -176,11 +231,12 @@ def lever_event(position):
     # Report a lever move once, whichever frame shows it first
     global lever
 
-    moved = lever is not None and position != lever
+    previous = lever
     lever = position
-    if not moved:
+    if previous is None or previous == position:
         return None
-    code = BTN_LEVER | (position << 7)
+
+    code = BTN_LEVER | (position << LEVER_CODE_SHIFT)
     return f"LEVER moved, bit now {position} [{code:02X}]"
 
 
@@ -200,7 +256,7 @@ def button_events(frame):
     btn_held |= new & BTN_FRONT_MASK
 
     if (new ^ old) & BTN_ON_OFF:
-        code = BTN_ON_OFF | ((old & BTN_ON_OFF) << 2)
+        code = BTN_ON_OFF | ((old & BTN_ON_OFF) << ON_OFF_CODE_SHIFT)
         action = "released" if old & BTN_ON_OFF else "pressed"
         events.append(f"ON/OFF {action} [{code:02X}]")
 
@@ -218,13 +274,16 @@ def button_events(frame):
 
 def show_frame(frame):
 
-    log_line(f"RX  {frame_label(frame):<32} {frame.hex(' ').upper()}")
+    # Left justified string
+    label = frame_label(frame).ljust(LABEL_WIDTH)
+    hex_bytes = frame.hex(" ").upper()
+    log_line(f"RX  {label} {hex_bytes}")
 
     events = []
-    if len(frame) > 2 and frame[2] == DGT_MSG_BUTTON:
+    if len(frame) > FRAME_TYPE and frame[FRAME_TYPE] == DGT_MSG_BUTTON:
         events = button_events(frame)
-    elif len(frame) > TIME_LEVER and frame[2] == DGT_MSG_TIME:
-        lever_moved = lever_event(frame[TIME_LEVER] & 1)
+    elif len(frame) > TIME_LEVER and frame[FRAME_TYPE] == DGT_MSG_TIME:
+        lever_moved = lever_event(frame[TIME_LEVER] & TIME_LEVER_MASK)
         if lever_moved:
             events = [lever_moved]
 
@@ -241,9 +300,9 @@ def poll_serial():
     if waiting:
         rx_buf.extend(ser.read(waiting))
 
-    while len(rx_buf) >= 2:
-        frame_len = rx_buf[1] - 1
-        if frame_len < 2:
+    while len(rx_buf) > FRAME_LENGTH:
+        frame_len = rx_buf[FRAME_LENGTH] - ADDRESS_BYTES
+        if frame_len < MIN_FRAME_LEN:
             # Cannot be a frame the MCU sent, skip a byte to find the next one
             del rx_buf[0]
             continue
@@ -270,7 +329,7 @@ send_btn_handle = tk.Button(frm_handle, text="Send", command=send_str)
 send_btn_handle.grid(row=1, column=1)
 txt_field_handler = tk.Text(frm_handle)
 txt_field_handler.grid(row=1, column=0)
-rx_field_handler = tk.Text(frm_handle, width=110, height=15, state="disabled")
+rx_field_handler = tk.Text(frm_handle, width=LOG_WIDTH, height=LOG_HEIGHT, state="disabled")
 rx_field_handler.grid(row=2, column=0)
 
 # Display options, applied with the next Send
@@ -286,6 +345,8 @@ right_icon_vars, _ = icon_checkboxes(opt_frm_handle, "Right", RIGHT_ICONS, next_
 
 def main():
 
+    # Schedule poll_serial to be called
+    # after RX_POLL_MS
     root.after(RX_POLL_MS, poll_serial)
     root.mainloop()
 

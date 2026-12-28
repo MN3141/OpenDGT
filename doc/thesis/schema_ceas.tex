@@ -1,13 +1,26 @@
 \section{Examinând ceasul}
 
+Înainte de a cerceta și implementa stiva de protocoale ale ceasului, am considerat ca prim pas potrivit examinarea componetei hardware al acestuia cu scopul de a clarifica modul în care este posibilă interfațarea cu tabla de șah DGT. De asemeanea, dorim să îmbogățim cunoașterea electronică a ceasului (care în proiectul original lipsește) pentru a o lăsa la îndemâna celor care vor să lucreze cu ecosistemul oferit de DGT. Ca alimentare DGT3000 necesită doar 3.3V (sau două baterii standard AA) \\
+
+Așadar, privin fotografia efectuată putem observa per ansamblu următoarele secțiuni din circuit:
+\begin{itemize}
+	\item Difuzorul folosit de ceas pentru a marca ultimele minute al jucătorului, în partea stângă.
+	\item Microcontroller de tip STM8L152M8 aflat în centru ce conține firmware-ul ceasului.
+	\item Circuit de reglare a alimentării ce tensiune de la baterii, partea dreaptă.
+	\item Pinii afișazului LCD, aflați în sub microcontroller.
+\end{itemize}
+
 \begin{figure}[H]
 	\centering
 	\includegraphics[angle=-90,width=\textwidth]{img/clock_pcb.jpg}
 	\caption{PCB DGT3000}
 \end{figure}
 
+Bazat pe circuitul observat s-a încercat reconstituirea acestuia folosind programul KiCAD, însă in ciuda intenției de documentație declarate, doar comunicația cu tabla a fost redată complet. Din motive ce țin de timp și lipsa de experiență în electronică a autorului, restului circuitului imprimat nu a fost ignorat. Așadar, pe baza fișei tehnice a cipului STM8L152M8\cite{stm8_datasheet} și a măsurătorilor proprii efectuate cu multimetrul următoarea schemă electronică a fost obținută:
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=\textwidth]{img/clock_jack_pinout.pdf}
 	\caption{Conector jack 3.5mm DGT3000}
 \end{figure}
+
+De interes pentru noi este mufa Jack de 3.5mm tip mamă și modul în care acesta se conecteaza la microcontroller-ul ceasului. Chiar dacă conectorul în sine de Jack (stereo pentru scopul nostru) specifică doar trei borne, se poate observa ca de fapt cinci fire sunt trase de la acesta pană la cipul de STM8.

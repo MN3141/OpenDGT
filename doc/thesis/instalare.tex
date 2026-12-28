@@ -1,6 +1,6 @@
-\subsection{Instalarea și configurarea proiectului}
+\section{Instalarea și configurarea proiectului}
 
-\subsubsection{Instalare}
+\subsection{Instalare}
 Pentru cei interesați de acest proiect vor avea posibilitatea de a-l prelua
 lesne de pe următorul repository de Github:
 \url{https://github.com/MN3141/OpenDGT}. Depinzând de nevoie, persoana
@@ -8,7 +8,7 @@ interesată fie va putea prelua codul sursă pentru compilarea aplicației sau a
 documentației, fie va putea descărca o arhivă care va conține fișierele deja
 compilate din secțiunea \textit{Releases} a repository-ului.
 
-\subsubsection{Structura aplicației}
+\subsection{Structura aplicației}
 
 Uitându-ne per ansamplu aplicația este formată din fișiere ce descriu
 documentația (LaTeX și imagini), proiectarea hardware elaborată în KiCAD ce
@@ -34,7 +34,7 @@ bibliotecii.
 	\caption{Structura ierarhică a fișierelor}
 \end{figure}
 
-\subsubsection{Compilarea fișierelor}
+\subsection{Compilarea fișierelor}
 Compilarea se face cu ajutorul utilitarului \texttt{make}. Pe o distribuție
 Linux bazată pe Debian (în lucrarea de față fiind folosită Debian GNU/Linux 13)
 sunt necesare următoarele pachete:
@@ -56,7 +56,7 @@ rădăcină al proiectului se execută:
 \texttt{OpenDGT.elf}, \texttt{OpenDGT.hex} și \texttt{OpenDGT.bin}.
 Fișierele generate pot fi șterse cu comanda \texttt{make clean}.
 
-\subsubsection{Rularea aplicației}
+\subsection{Rularea aplicației}
 Pentru rulare sunt necesare o placă cu microcontroller STM32F411 (sau altul
 dacă s-a portat proiectul și pe alte familii), un programator ST-Link (pachetul
 \texttt{stlink-tools}), ceasul DGT3000 și un calculator cu Python 3 (la
@@ -88,13 +88,13 @@ biblioteca externă \texttt{pyserial}, care se instalează cu \texttt{pip instal
 Pe Windows, variabila \texttt{SERIAL\_PORT} din \texttt{OpenDGTCom.py} trebuie
 modificată corespunzător (de exemplu \texttt{COM3}).
 
-\subsubsection{Verificarea funcționării}
+\subsection{Verificarea funcționării}
 La pornire, microcontrollerul activează ceasul, îl configurează, setează timpul
 inițial pentru ambii jucători și trimite un text pe afișaj. După prima mutare a
 manetei, ceasul începe să numere, iar fiecare mutare ulterioară schimbă partea
 al cărei timp scade.
 
-\subsubsection{Depanarea aplicației de pe microcontroller}
+\subsection{Depanarea aplicației de pe microcontroller}
 \begin{sloppypar}
 	Depanarea necesită programatorul ST-Link și pachetele \texttt{gdb-multiarch}
 	și \texttt{stlink-tools}. Proiectul trebuie să fie compilat în prealabil.
@@ -138,7 +138,7 @@ Cele mai utilizate comenzi în timpul depanării sunt:
 	\caption{Comenzi GDB uzuale}
 \end{table}
 
-\subsubsection{Portarea pe alte microcontrollere}
+\subsection{Portarea pe alte microcontrollere}
 Biblioteca este separată de codul specific plăcii. Pentru portarea pe un alt
 microcontroller trebuie implementate funcțiile declarate în
 \texttt{inc/opendgtlib\_port.h}:
@@ -160,7 +160,7 @@ microcontroller trebuie implementate funcțiile declarate în
 	\texttt{HAL\_I2C\_Slave\_Seq\_Receive\_IT}.
 \end{sloppypar}
 
-\subsubsection{Compilarea documentației}
+\subsection{Compilarea documentației}
 Pentru compilarea lucrării este necesară o distribuție LaTeX (în cadrul
 proiectului fiind folosită TeX Live). Din directorul \texttt{doc/thesis/} se
 execută:

@@ -36,9 +36,6 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-/* Lever bit value that starts the right side. A guess: if the lever starts
-   the wrong side, change this to 0. */
-#define LEVER_RIGHT_RUNS 1
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -71,13 +68,13 @@ static void MX_I2C2_Init(void);
    seen is only remembered: the clocks start once the lever is moved. */
 static void HandleLever(void)
 {
-  static int8_t last_lever = -1;
+  static int8_t last_lever = LEVER_UNKNOWN;
   dgt_clock_state_t state;
 
   if (!DGT3000_GetState(&state) || state.lever == last_lever)
     return;
 
-  if (last_lever >= 0)
+  if (last_lever != LEVER_UNKNOWN)
   {
     int right_runs = (state.lever == LEVER_RIGHT_RUNS);
     /* On failure, keep last_lever so the next pass of the loop tries again */
@@ -126,10 +123,12 @@ int main(void)
   DGT3000_WakeClock();
   /* Like dgtpi, try the display even if configuring reported a failure */
   volatile int configure_status = DGT3000_Configure();
-  /* 10 minutes each, both stopped until the lever is moved */
-  volatile int set_n_run_status = DGT3000_SetNRun(DGT_RUN_STOP, 0, 10, 0,
-                                                  DGT_RUN_STOP, 0, 10, 0);
-  volatile int display_status = DGT3000_Display("1999", 0, 0, 0);
+  /* Both stopped until the lever is moved */
+  volatile int set_n_run_status = DGT3000_SetNRun(
+      DGT_RUN_STOP, START_TIME_HOURS, START_TIME_MINUTES, START_TIME_SECONDS,
+      DGT_RUN_STOP, START_TIME_HOURS, START_TIME_MINUTES, START_TIME_SECONDS);
+  volatile int display_status = DGT3000_Display(STARTUP_TEXT, STARTUP_BEEP,
+                                                 STARTUP_LEFT_ICONS, STARTUP_RIGHT_ICONS);
   (void)configure_status;
   (void)set_n_run_status;
   (void)display_status;

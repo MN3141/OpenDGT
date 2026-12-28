@@ -78,7 +78,7 @@ void Error_Handler(void);
 #define START_TIME_SECONDS 0
 
 /* Shown on the clock at power-up */
-#define STARTUP_TEXT "OpenDGT"
+#define STARTUP_TEXT "  OPENDGT"
 #define STARTUP_BEEP 0
 #define STARTUP_LEFT_ICONS 0
 #define STARTUP_RIGHT_ICONS 0

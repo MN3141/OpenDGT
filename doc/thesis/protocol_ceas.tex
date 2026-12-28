@@ -185,19 +185,25 @@ Comentariile din biblioteca DGT se contrazic în privința părții clapetei
 corespunzătoare valorii 1, așa că aceasta trebuie stabilită experimental.
 
 \subsection{USB vs Serial}
-https://electronics.stackexchange.com/questions/719621/confusion-with-the-meaning-of-virtual-com-port
->Consider the use-case where a legacy application ran on a legacy PC for many years. The PC fails, it's upgraded, and lo and behold, the new PC does not have a parallel port at all, or enough serial ports* -- whatever the application needed. And maybe there was an expansion card to provide extra ports, but it's in a now-unsupported format (ISA, PCI). So, you're screwed, right?
-*Even modern motherboards generally still have one or two serial, I think, though it might be hidden on a header, not taken out to the rear panel.
-Well, what can we do about it? Say the application still runs on the latest operating system, maybe having to use compatibility settings, but all the old interfaces still work, it's not crashing, it just needs device access. A common method is to open COM/LPT ports as a character-mode file; this is typical from Unix to MS-DOS to Windows. _If only we had a driver that presented as a character-mode device_, we could map our new-fangled USB or PCIe* devices to it.
-Thus, the virtual COM port driver was born.
 
-https://en.wikipedia.org/wiki/Serial_port
-While interfaces such as [Ethernet](https://en.wikipedia.org/wiki/Ethernet "Ethernet"), [FireWire](https://en.wikipedia.org/wiki/FireWire "FireWire"), and [USB](https://en.wikipedia.org/wiki/USB "USB") also send data as a serial [stream](https://en.wikipedia.org/wiki/Stream_\(computing\) "Stream (computing)"), the term _serial port_ usually denotes [hardware](https://en.wikipedia.org/wiki/Computer_hardware "Computer hardware") compliant with [RS-232](https://en.wikipedia.org/wiki/RS-232 "RS-232") or a related standard, such as [RS-485](https://en.wikipedia.org/wiki/RS-485 "RS-485") or [RS-422](https://en.wikipedia.org/wiki/RS-422 "RS-422").
+În paragrafele ce vor urma dorim să clarificăm noțiunile de comunicare prin USB și prin portul Serial. În ciuda faptului că OpenDGT folosește modulul USB al cipului STM32F411 atât la nivel de cod software cât și pentru legarea la calculator, la nivel fundamental acesta „simulează” comunicația prin portul Serial. \\
 
-https://wiki.osdev.org/Serial_Ports
->Serial ports are a legacy communications port common on IBM-PC compatible computers. Use of serial ports for connecting peripherals has largely been deprecated in favor of [USB](https://wiki.osdev.org/USB "USB") and other modern peripheral interfaces, however it is still commonly used in certain industries for interfacing with industrial hardware such as CNC machines or commercial devices such as POS terminals. Historically it was common for many dial-up modems to be connected via a computer's serial port, and the design of the underlying [UART](https://wiki.osdev.org/UART "UART") hardware itself reflects this.
+Dacă numele portului vă sună cunoscut este pentru că vechile calculatoare IBM
+PC aveau la unitate o mufă de nouă pini numit „port serial” sau
+\textbf{COM}\cite{repairing_pcs}. În realitate aceasta avea în spate un circuit
+ce genera semnale de UART (Universal Asynchronous Receiver Transmitter;
+protocol serial) iar acestea erau transportate folosind standardul RS-232 ce
+specifica nivelele de tensiune, valorile logice ale acestora, tipul de semnale
+admise, lungimea maximă a cablului și tipul conectorului. Chiar dacă în zilele
+de azi nu mai există astfel de port la calculatoarele personale, fiind
+înlocuit de standardul USB, la nivel de aplicație încă este prezent în
+sistemele de operare. Probabil că mulți au sesizat pe sistemele de tip
+Windows\cite{win_com} prezența unui COM atunci când și-au conectat un
+dispozitiv pe portul USB sau ttyACM pentru cei care folosesc distribuții de
+Linux. Poate părea ciudat la prima vedere, dar standardul USB definește o clasă
+de comunicație ce permite simularea vechii interfețe seriale\cite{usb_adc} cu
+scopul de a păstra compatibilitatea software a aplicațiilor (în timp ce
+compatibilitatea hardware este realizată prin circuite specializate de
+conversie a semnalelor logice). \\
 
-USB CDC ACM:
->Implement application specific behavior of a Communication Device Class (CDC) USB Device using the sub-class Abstract Control Model (ACM).
-The CDC (ACM) class in the USB Component is used for data communication. You can typically use it in applications that previously used a serial COM or UART communication.
-\https://www.keil.com/pack/doc/mw/usb/html/group__usbd__cdc_functions__acm.html#details
+Evident, se putea opta pentru realizarea comunicației dintru MCU și calculator prin USB „pur”, însă modul facil de a prelucra cadrele pe calculator (mai ales folosind biblioteca pyserial) a constituit un argument favorabil vechiului protocol serial.

@@ -13,6 +13,7 @@ doc/thesis/*.bcf
 doc/thesis/*.xml
 doc/thesis/*.fls
 doc/thesis/*.fdb_latexmk
+doc/thesis/*.out
 
 # PlantUML generated files
 doc/sw/*.png

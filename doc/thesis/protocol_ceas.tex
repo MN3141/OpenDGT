@@ -1,6 +1,203 @@
 \section{Examinând protocolul ceasului}
 
-\subsection{Protocolul \texorpdfstring{I\textsuperscript{2}C}{I2C}}
-Acest protocol definește la nivel hardware doar două semnale care vor fi folosite în comunicație, și anume unul pentru date (\textbf{SDA}; Serial Data) iar altul pentru semnalul de ceas (\textbf{SCL}; Serial Clock). De asemenea se definesc două roluri pe care orice dispozitiv le poate avea la un moment dat, acestea fiind \textit{controller} (dispozitivul care inițiză comunicația) și \textit{peripheral} (dispozitivul care primește si execută comenzi). Este posibil ca atunci când consultați fișe mai vechi de catalog să întâlniți acești termeni sub perechea \textit{master-slave}, însă in zilele de azi această formulare nu mai este preferată. \cite{ti_i2c}
+\subsection{Protocolul \texorpdfstring{I\textsuperscript{2}C}{I2C}} Acest protocol definește la nivel hardware doar două semnale care vor
+fi folosite în comunicație, și anume unul pentru date (\textbf{SDA}; Serial
+Data) iar altul pentru semnalul de ceas (\textbf{SCL}; Serial Clock). De
+asemenea se definesc două roluri pe care orice dispozitiv le poate avea la un
+moment dat, acestea fiind \textit{controller} (dispozitivul care inițiză
+comunicația) și \textit{peripheral} (dispozitivul care primește si execută
+comenzi). Este posibil ca atunci când consultați fișe mai vechi de catalog să
+întâlniți acești termeni sub perechea \textit{master-slave}, însă in zilele de
+azi această formulare nu mai este preferată. \cite{ti_i2c}
 
-\subsection{Protocolul prorpiu ceasului}
+\subsection{Protocolul propriu ceasului}
+În lipsa unei specificații oficiale, descrierea de mai jos a fost dedusă din codul sursă al bibliotecii publicate de DGT pentru modelul DGTPi \cite{dgtpi_lib} și din implementarea proprie, \texttt{opendgtlib}. Acolo unde semnificația unui câmp nu reiese din cod, acest lucru este menționat explicit.
+
+\subsubsection{Nivelul de transport}
+Ceasul comunică prin I\textsuperscript{2}C la o frecvență de 100 kHz.
+Particularitatea sa este că ambele părți își schimbă rolurile: pentru a trimite
+o comandă, dispozitivul nostru este \textit{controller}, iar ceasul
+\textit{peripheral}; răspunsul nu este însă citit de la ceas, ci este trimis de
+acesta printr-o nouă tranzacție de scriere, în care ceasul devine
+\textit{controller}. Prin urmare, dispozitivul nostru trebuie să poată fi
+adresat la rândul lui, iar toate tranzacțiile de pe magistrală sunt scrieri.
+Adresele folosite sunt cele din tabelul \ref{tab:dgt_adrese}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|p{0.42\textwidth}|}
+        \hline
+        \textbf{Adresă (7 biți)} & \textbf{Octet transmis} & \textbf{Rol}                                             \\ \hline
+        \texttt{0x08}            & \texttt{0x10}           & ceasul, pentru comenzi obișnuite                         \\ \hline
+        \texttt{0x28}            & \texttt{0x50}           & ceasul, doar pentru comanda de trezire                   \\ \hline
+        \texttt{0x10}            & \texttt{0x20}           & dispozitivul care controlează ceasul                     \\ \hline
+        \texttt{0x00}            & \texttt{0x00}           & mesaje către toate dispozitivele (\textit{general call}) \\ \hline
+    \end{tabular}
+    \caption{Adresele I\textsuperscript{2}C folosite de DGT3000}
+    \label{tab:dgt_adrese}
+\end{table}
+
+Deoarece ambele părți pot iniția o tranzacție, pot apărea coliziuni. Biblioteca
+DGT verifică înainte de transmisie că magistrala este liberă timp de cel puțin
+50 $\mu$s, interval după care ceasul își trimite mesajele aflate în așteptare,
+și repetă comenzile eșuate.
+
+\subsubsection{Structura unui cadru}
+Toate mesajele, indiferent de sens, au structura din tabelul
+\ref{tab:dgt_cadru}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|p{0.55\textwidth}|}
+        \hline
+        \textbf{Octet}   & \textbf{Câmp} & \textbf{Descriere}                                                                                                    \\ \hline
+        0                & destinație    & octetul de adresă I\textsuperscript{2}C                                                                               \\ \hline
+        1                & sursă         & adresa expeditorului, în aceeași formă pe 8 biți: \texttt{0x20} pentru dispozitivul nostru, \texttt{0x10} pentru ceas \\ \hline
+        2                & lungime       & numărul total de octeți $L$, incluzând octetul de adresă și suma de control                                           \\ \hline
+        3                & tip           & codul comenzii sau al mesajului                                                                                       \\ \hline
+        4 \ldots{} $L-2$ & date          & conținut dependent de tip; poate lipsi                                                                                \\ \hline
+        $L-1$            & CRC           & suma de control                                                                                                       \\ \hline
+    \end{tabular}
+    \caption{Structura unui cadru DGT3000}
+    \label{tab:dgt_cadru}
+\end{table}
+
+Suma de control este de tip CRC-8, cu polinomul $x^8 + x^2 + x + 1$
+(\texttt{0x07}) și valoarea inițială 0, calculată peste toți octeții anteriori,
+inclusiv cel de adresă. Acest detaliu este important la recepție: perifericul
+I\textsuperscript{2}C nu livrează de regulă octetul de adresă, deci el trebuie
+adăugat în calcul, ținând cont că mesajul putea fi destinat fie adresei
+proprii, fie tuturor dispozitivelor. O excepție este \textit{Ping}: deși este
+trimis cu octetul de adresă \texttt{0x50}, suma sa de control (\texttt{0x46})
+corespunde adresei obișnuite a ceasului, \texttt{0x10}.
+
+De exemplu, pentru a seta 5 minute de ambele părți și a porni numărătoarea
+inversă doar în stânga, se transmit octeții:
+\begin{verbatim}
+10 20 0C 0A 00 05 00 00 05 00 01 02
+\end{verbatim}
+unde \texttt{10} este adresa ceasului, \texttt{20} sursa, \texttt{0C} lungimea
+(12 octeți), \texttt{0A} comanda, urmează timpul din stânga, cel din dreapta și
+modul de rulare (\texttt{01}), iar \texttt{02} este suma de control.
+
+\subsubsection{Tipuri de mesaje}
+Tabelul \ref{tab:dgt_mesaje} prezintă mesajele folosite de cele două
+implementări. Biblioteca DGT mai enumeră, fără a le utiliza, tipurile
+\textit{Debug} (\texttt{0x03}), \textit{Current Program} (\texttt{0x08}),
+\textit{Program} (\texttt{0x09}), \textit{Send Hello} (\texttt{0x0C}),
+\textit{Time Correlation} (\texttt{0x0E}), \textit{Release Central Control}
+(\texttt{0x10}) și \textit{Trigger Boot Loader} (\texttt{0x11}).
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|l|p{0.42\textwidth}|}
+        \hline
+        \textbf{Tip}  & \textbf{Nume}       & \textbf{Sens} & \textbf{Rol}                          \\ \hline
+        \texttt{0x01} & Ack                 & de la ceas    & răspunsul la o comandă                \\ \hline
+        \texttt{0x02} & Hello               & de la ceas    & ceasul a fost trezit                  \\ \hline
+        \texttt{0x04} & Time                & de la ceas    & timpii curenți și poziția clapetei    \\ \hline
+        \texttt{0x05} & Button              & de la ceas    & schimbarea stării butoanelor          \\ \hline
+        \texttt{0x06} & Display             & către ceas    & afișează un text                      \\ \hline
+        \texttt{0x07} & End Display         & către ceas    & șterge textul afișat                  \\ \hline
+        \texttt{0x0A} & Set And Run         & către ceas    & setează timpii și modul de rulare     \\ \hline
+        \texttt{0x0B} & Change State        & către ceas    & schimbă modul ceasului sau îl oprește \\ \hline
+        \texttt{0x0D} & Ping                & către ceas    & trezește ceasul                       \\ \hline
+        \texttt{0x0F} & Set Central Control & către ceas    & cere preluarea controlului            \\ \hline
+    \end{tabular}
+    \caption{Mesajele DGT3000 utilizate}
+    \label{tab:dgt_mesaje}
+\end{table}
+
+\subsubsection{Confirmarea comenzilor}
+Trebuie făcută distincția dintre bitul ACK din I\textsuperscript{2}C, care
+arată doar că octeții au fost recepționați, și mesajul \textit{Ack} al
+ceasului, care arată dacă o comandă a fost acceptată. Cel din urmă conține în
+octetul 4 codul comenzii la care se răspunde, iar în octetul 5 starea:
+\begin{itemize}
+    \item pentru \textit{Set And Run}, \textit{Change State} și \textit{Set Central
+              Control}, valoarea \texttt{0x08} înseamnă că cererea a fost acceptată;
+    \item pentru \textit{End Display}, ceasul răspunde fie imediat, la adresa noastră, cu
+          \texttt{0x05} (afișajul era deja gol), fie prin \textit{general call}, cu
+          \texttt{0x00}, după ștergerea textului (se compară doar ultimii trei biți);
+    \item pentru \textit{Display}, răspunsul vine prin \textit{general call}; comanda
+          este refuzată dacă starea mascată cu \texttt{0xF3} este \texttt{0x23}, adică un
+          alt text este deja afișat.
+\end{itemize}
+
+Biblioteca DGT așteaptă acest răspuns cel mult 10 ms, iar \texttt{opendgtlib}
+cel mult 50 ms. \textit{Ping} este o excepție: ceasul nu îl confirmă nici măcar
+la nivel I\textsuperscript{2}C, ci răspunde cu \textit{Hello}, de regulă după
+aproximativ 5 ms conform comentariilor din biblioteca DGT.
+
+\subsubsection{Inițializarea}
+Pentru a putea fi comandat, ceasul trebuie să fie pornit, să accepte controlul
+extern (\textit{central control}) și să se afle în modul 25. Secvența folosită
+de ambele implementări este:
+\begin{enumerate}
+    \item Se trimite \textit{Change State} cu valoarea \texttt{0x39}. Dacă starea primită
+          este \texttt{0x08}, inițializarea s-a încheiat.
+    \item Dacă ceasul nu confirmă adresa I\textsuperscript{2}C, cel mai probabil este
+          oprit: se trimite \textit{Ping} la adresa \texttt{0x28} și se reia pasul 1.
+    \item Dacă ceasul refuză comanda, nu se află în \textit{central control}: se trimite
+          \textit{Set Central Control} și se reia pasul 1. Această cerere poate fi la
+          rândul ei refuzată, dacă ceasul rulează.
+\end{enumerate}
+
+Valoarea \texttt{0x39} este egală cu $32 + 25$, de unde deducem că ultimii
+cinci biți reprezintă numărul modului, iar bitul \texttt{0x20} starea pornit.
+Interpretarea este susținută de secvența de oprire din biblioteca DGT, care
+trimite întâi $32 + m$, unde $m$ este modul în care ceasul va reporni, iar apoi
+valoarea 0.
+
+\subsubsection{Conținutul comenzilor}
+\paragraph{Display} are 21 de octeți. Pozițiile 4--14 conțin cele 11 caractere ale textului,
+completat cu spații, iar poziția 16 durata semnalului sonor, în unități de 62,5
+ms (maximum 48, adică 3 secunde). Pozițiile 18 și 19 conțin simbolurile din
+stânga, respectiv din dreapta, ca mască de biți: \texttt{0x01} steag,
+\texttt{0x02} rege alb, \texttt{0x04} rege negru, \texttt{0x08} două puncte,
+\texttt{0x10} punct și, doar în stânga, \texttt{0x20} punct suplimentar.
+Pozițiile 15 și 17 au mereu valorile \texttt{0xFF} și \texttt{0x03},
+semnificația lor nefiind cunoscută. Întrucât un text nou este refuzat cât timp
+altul este afișat, comanda este precedată de \textit{End Display}.
+
+\paragraph{Set And Run} are 12 octeți. Pozițiile 4--6 conțin orele, minutele și secundele din stânga,
+iar 7--9 pe cele din dreapta. Orele au o singură cifră, iar minutele și
+secundele sunt codificate BCD (de exemplu, 45 devine \texttt{0x45}). Poziția 10
+conține modul de rulare, biții 0--1 pentru stânga și 2--3 pentru dreapta: 0
+oprit, 1 numărare descrescătoare, 2 numărare crescătoare. Comanda este
+acceptată doar în modul 25. Nu există o comandă separată de pornire sau de
+pauză în cele două implementări; se retrimit ultimii timpi primiți, cu un alt
+mod de rulare.
+
+\subsubsection{Mesajele inițiate de ceas}
+\paragraph{Time} conține timpul din stânga în octeții 5--7 și pe cel din dreapta în octeții
+11--13, în același format (la ore se rețin doar ultimii patru biți). Bitul 0
+din octetul 19 indică poziția clapetei.
+
+\paragraph{Button} conține starea nouă a butoanelor în octetul 4 și pe cea veche în octetul 5, ca
+mască de biți: \texttt{0x01} înapoi, \texttt{0x02} minus, \texttt{0x04}
+start/pauză, \texttt{0x08} plus, \texttt{0x10} înainte, \texttt{0x20}
+pornit/oprit și \texttt{0x40} clapeta. Comparând cele două stări se poate afla
+ce s-a modificat. Octetul 8 este interpretat de biblioteca DGT drept timpul
+asociat apăsării, fără a-i fi precizată unitatea de măsură.
+
+Comentariile din biblioteca DGT se contrazic în privința părții clapetei
+corespunzătoare valorii 1, așa că aceasta trebuie stabilită experimental.
+
+\subsection{USB vs Serial}
+https://electronics.stackexchange.com/questions/719621/confusion-with-the-meaning-of-virtual-com-port
+>Consider the use-case where a legacy application ran on a legacy PC for many years. The PC fails, it's upgraded, and lo and behold, the new PC does not have a parallel port at all, or enough serial ports* -- whatever the application needed. And maybe there was an expansion card to provide extra ports, but it's in a now-unsupported format (ISA, PCI). So, you're screwed, right?
+*Even modern motherboards generally still have one or two serial, I think, though it might be hidden on a header, not taken out to the rear panel.
+Well, what can we do about it? Say the application still runs on the latest operating system, maybe having to use compatibility settings, but all the old interfaces still work, it's not crashing, it just needs device access. A common method is to open COM/LPT ports as a character-mode file; this is typical from Unix to MS-DOS to Windows. _If only we had a driver that presented as a character-mode device_, we could map our new-fangled USB or PCIe* devices to it.
+Thus, the virtual COM port driver was born.
+
+https://en.wikipedia.org/wiki/Serial_port
+While interfaces such as [Ethernet](https://en.wikipedia.org/wiki/Ethernet "Ethernet"), [FireWire](https://en.wikipedia.org/wiki/FireWire "FireWire"), and [USB](https://en.wikipedia.org/wiki/USB "USB") also send data as a serial [stream](https://en.wikipedia.org/wiki/Stream_\(computing\) "Stream (computing)"), the term _serial port_ usually denotes [hardware](https://en.wikipedia.org/wiki/Computer_hardware "Computer hardware") compliant with [RS-232](https://en.wikipedia.org/wiki/RS-232 "RS-232") or a related standard, such as [RS-485](https://en.wikipedia.org/wiki/RS-485 "RS-485") or [RS-422](https://en.wikipedia.org/wiki/RS-422 "RS-422").
+
+https://wiki.osdev.org/Serial_Ports
+>Serial ports are a legacy communications port common on IBM-PC compatible computers. Use of serial ports for connecting peripherals has largely been deprecated in favor of [USB](https://wiki.osdev.org/USB "USB") and other modern peripheral interfaces, however it is still commonly used in certain industries for interfacing with industrial hardware such as CNC machines or commercial devices such as POS terminals. Historically it was common for many dial-up modems to be connected via a computer's serial port, and the design of the underlying [UART](https://wiki.osdev.org/UART "UART") hardware itself reflects this.
+
+USB CDC ACM:
+>Implement application specific behavior of a Communication Device Class (CDC) USB Device using the sub-class Abstract Control Model (ACM).
+The CDC (ACM) class in the USB Component is used for data communication. You can typically use it in applications that previously used a serial COM or UART communication.
+\https://www.keil.com/pack/doc/mw/usb/html/group__usbd__cdc_functions__acm.html#details

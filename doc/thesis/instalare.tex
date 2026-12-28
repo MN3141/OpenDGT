@@ -1,27 +1,176 @@
 \subsection{Instalarea și configurarea proiectului}
 
 \subsubsection{Instalare}
-Pentru cei interesați de acest proiect vor avea posibilitatea de a-l prelua lesne de pe următorul repository de Github: \url{https://github.com/MN3141/OpenDGT}. Depinzând de nevoie, persoana interesată fie va putea codul sursă pentru compilare aplicației sau a documentației, fie va putea descărca o arhivă care va conține fișierele deja compilate din secțiunea \textit{Releases} a repository-ului.
+Pentru cei interesați de acest proiect vor avea posibilitatea de a-l prelua
+lesne de pe următorul repository de Github:
+\url{https://github.com/MN3141/OpenDGT}. Depinzând de nevoie, persoana
+interesată fie va putea prelua codul sursă pentru compilarea aplicației sau a
+documentației, fie va putea descărca o arhivă care va conține fișierele deja
+compilate din secțiunea \textit{Releases} a repository-ului.
 
 \subsubsection{Structura aplicației}
 
-Uitându-ne per ansamplu aplicația este formată din fișiere ce descriu documentația (LaTeX și imagini), proiectarea hardware elaborată în KiCAD ce redă sistemul la nivel de schemă electrică și circuit imprimat, aplicația pentru vizualizarea comunicației cu ceasul și codul sursă in sine a bibliotecii.
+Uitându-ne per ansamplu aplicația este formată din fișiere ce descriu
+documentația (LaTeX și imagini), proiectarea hardware elaborată în KiCAD ce
+redă sistemul la nivel de schemă electrică și circuit imprimat, aplicația
+pentru vizualizarea comunicației cu ceasul și codul sursă în sine a
+bibliotecii.
 
 \begin{figure}[H]
 	\centering
-\begin{verbatim}
-	.
-	|-- doc # documentația proiectului
-	|-- hw # schemele și modelele 3D ale componentei HW a proiectului
-	|-- inc # fișiere header ale codului sursă
+	\begin{verbatim}
+	|-- doc/ # documentația proiectului
+	|-- hw/ # schemele și modelele 3D ale componentei HW a proiectului
+	|-- inc/ # fișiere header ale codului sursă
+	|-- src/ # fișiere C ale codului sursă
+	|-- target/ # fișiere de configurare a plăcii țintă (ex: STM32F411)
+	|-- launch.gdb # script de GDB folosit pentru depanare
 	|-- LICENSE # declarația licenței folosite a proiectului
-	|-- Makefile # fișierul folosit pentru compilarea aplicației
+	|-- Makefile # fișierul folosit pentru build system
+	|-- OpenDGTCom.py # aplicația grafică client pentru comunicare cu ceasul DGT3000
 	|-- README.md # fișier Markdown introductiv
-	|-- src # fișiere C ale codului sursă
-	`-- target # fișiere de configurare a plăcii țintă (ex: STM32F411)
+
 \end{verbatim}
-\caption{Structura ierarhică a datelor}
+	\caption{Structura ierarhică a fișierelor}
 \end{figure}
 
 \subsubsection{Compilarea fișierelor}
+Compilarea se face cu ajutorul utilitarului \texttt{make}. Pe o distribuție
+Linux bazată pe Debian (în lucrarea de față fiind folosită Debian GNU/Linux 13)
+sunt necesare următoarele pachete:
+
+\begin{itemize}
+	\item \texttt{make} -- build system;
+	\item \texttt{gcc-arm-none-eabi} -- cross-compilatorul pentru arhitectura ARM;
+	\item \texttt{libnewlib-arm-none-eabi} -- biblioteca standard C pentru sisteme încorporate.
+\end{itemize}
+
+Bibliotecile HAL și CMSIS sunt deja incluse în repository. Din directorul
+rădăcină al proiectului se execută:
+
+\begin{verbatim}
+	make
+\end{verbatim}
+
+În urma compilării, directorul \texttt{build/} va conține fișierele
+\texttt{OpenDGT.elf}, \texttt{OpenDGT.hex} și \texttt{OpenDGT.bin}.
+Fișierele generate pot fi șterse cu comanda \texttt{make clean}.
+
 \subsubsection{Rularea aplicației}
+Pentru rulare sunt necesare o placă cu microcontroller STM32F411 (sau altul
+dacă s-a portat proiectul și pe alte familii), un programator ST-Link (pachetul
+\texttt{stlink-tools}), ceasul DGT3000 și un calculator cu Python 3 (la
+momentul curent Python 3.13.5 fiind versiunea folosită). Aplicația client
+folosește modulul \texttt{tkinter} (pe Debian, pachetul \texttt{python3-tk}) și
+biblioteca externă \texttt{pyserial}, care se instalează cu \texttt{pip install
+	pyserial} sau, pe Debian, prin pachetul \texttt{python3-serial}.
+
+\begin{enumerate}
+	\item Se conectează ceasul la magistralele I\textsuperscript{2}C ale plăcii: I2C1
+	      (PB6 -- SCL, PB7 -- SDA) și I2C2 (PB10 -- SCL, PB3 -- SDA).
+	\item Se programează microcontrollerul:
+	      \begin{verbatim}
+	make flash
+\end{verbatim}
+	\item Se conectează placa la calculator prin USB; aceasta va apărea ca port serial
+	      virtual (de regulă \texttt{/dev/ttyACM0}).
+	\item Pe Linux, utilizatorul trebuie să aparțină grupului \texttt{dialout}; după
+	      adăugarea în grup este necesară reautentificarea:
+	      \begin{verbatim}
+	sudo usermod -aG dialout $USER
+\end{verbatim}
+	\item Se pornește aplicația client:
+	      \begin{verbatim}
+	python3 OpenDGTCom.py
+\end{verbatim}
+\end{enumerate}
+
+Pe Windows, variabila \texttt{SERIAL\_PORT} din \texttt{OpenDGTCom.py} trebuie
+modificată corespunzător (de exemplu \texttt{COM3}).
+
+\subsubsection{Verificarea funcționării}
+La pornire, microcontrollerul activează ceasul, îl configurează, setează timpul
+inițial pentru ambii jucători și trimite un text pe afișaj. După prima mutare a
+manetei, ceasul începe să numere, iar fiecare mutare ulterioară schimbă partea
+al cărei timp scade.
+
+\subsubsection{Depanarea aplicației de pe microcontroller}
+\begin{sloppypar}
+	Depanarea necesită programatorul ST-Link și pachetele \texttt{gdb-multiarch}
+	și \texttt{stlink-tools}. Proiectul trebuie să fie compilat în prealabil.
+	Într-un prim terminal se pornește serverul GDB:
+\end{sloppypar}
+\begin{verbatim}
+	st-util -p 1234
+\end{verbatim}
+Apoi, într-un al doilea terminal, din directorul rădăcină al proiectului, se
+execută:
+\begin{verbatim}
+	make debug
+\end{verbatim}
+
+Această comandă pornește \texttt{gdb-multiarch} cu fișierul
+\texttt{build/OpenDGT.elf} și execută scriptul \texttt{launch.gdb}, care:
+
+\begin{itemize}
+	\item se conectează la serverul GDB pe portul 1234;
+	\item încarcă programul pe microcontroller;
+	\item plasează un breakpoint la începutul funcției \texttt{main};
+	\item pornește execuția, care se oprește la acest breakpoint;
+	\item afișează codul sursă în interfața text a GDB.
+\end{itemize}
+
+Cele mai utilizate comenzi în timpul depanării sunt:
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{|l|l|}
+		\hline
+		\textbf{Comandă}        & \textbf{Efect}                                 \\ \hline
+		\texttt{c}              & continuă execuția                              \\ \hline
+		\texttt{n}              & execută linia curentă, fără a intra în funcții \\ \hline
+		\texttt{s}              & execută linia curentă, intrând în funcții      \\ \hline
+		\texttt{b fișier:linie} & adaugă un breakpoint                           \\ \hline
+		\texttt{p variabilă}    & afișează valoarea unei variabile               \\ \hline
+		\texttt{bt}             & afișează stiva de apeluri                      \\ \hline
+		\texttt{q}              & închide GDB                                    \\ \hline
+	\end{tabular}
+	\caption{Comenzi GDB uzuale}
+\end{table}
+
+\subsubsection{Portarea pe alte microcontrollere}
+Biblioteca este separată de codul specific plăcii. Pentru portarea pe un alt
+microcontroller trebuie implementate funcțiile declarate în
+\texttt{inc/opendgtlib\_port.h}:
+
+\begin{itemize}
+	\item \texttt{dgt\_port\_i2c\_write} -- scriere pe magistrala I\textsuperscript{2}C în mod master;
+	\item \texttt{dgt\_port\_delay\_ms} -- întârziere exprimată în milisecunde;
+	\item \texttt{dgt\_port\_get\_tick\_ms} -- contor de milisecunde.
+\end{itemize}
+
+\begin{sloppypar}
+	În plus, platforma trebuie să ofere o interfață I\textsuperscript{2}C în mod
+	slave, la adresa \texttt{0x10} și să
+	transmită fiecare cadru primit funcției \texttt{DGT3000\_OnFrameReceived}.
+	Recepția trebuie realizată în mod întrerupere, deoarece ceasul răspunde imediat
+	după fiecare comandă, în timp ce programul principal poate fi încă ocupat cu
+	așteptarea confirmării. Pe STM32F411 se folosesc funcțiile HAL
+	\texttt{HAL\_I2C\_EnableListen\_IT} și
+	\texttt{HAL\_I2C\_Slave\_Seq\_Receive\_IT}.
+\end{sloppypar}
+
+\subsubsection{Compilarea documentației}
+Pentru compilarea lucrării este necesară o distribuție LaTeX (în cadrul
+proiectului fiind folosită TeX Live). Din directorul \texttt{doc/thesis/} se
+execută:
+\begin{verbatim}
+	latexmk -pdf lucrare_licenta.tex
+\end{verbatim}
+
+Diagramele UML din directorul \texttt{doc/sw/} sunt scrise în PlantUML. Pentru
+generarea lor sunt necesare un mediu de execuție Java și arhiva
+\texttt{plantuml.jar}:
+\begin{verbatim}
+	java -jar plantuml.jar doc/sw/*.puml
+\end{verbatim}

@@ -1051,7 +1051,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5c02ddf7-0645-4da1-8b90-6af133b813bc")
-		(property "Reference" "Gripper"
+		(property "Reference" "Gripper1"
 			(at 233.68 125.2968 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1119,7 +1119,7 @@
 		(instances
 			(project "open_dgt_proj"
 				(path "/c09d2dd6-9539-48f7-8c2c-4fe0c54a0ff8/44a15bf9-41d1-4968-b19b-eba25c26c407"
-					(reference "Gripper")
+					(reference "Gripper1")
 					(unit 1)
 				)
 			)

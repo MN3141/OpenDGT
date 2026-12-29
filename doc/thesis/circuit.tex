@@ -1,13 +1,117 @@
 \section{Realizarea circuitului hardware}
 
+Cunoscând semnalele prezente la mufa ceasului și protocolul folosit de acesta,
+putem realiza circuitul care leagă DGT3000 de placa Black Pill. Schema a fost
+realizată în KiCAD, iar circuitul a fost apoi realizat pe breadboard, soluție
+care permite modificarea rapidă a conexiunilor pe durata dezvoltării. Totuși,
+această abordare nu este fără lipsuri, căci au fost observate probleme de transmisie
+a semnalului pe fire sau de citire a acestora folosind un osciloscop. Ideal, pentru
+a evita astfel de situații s-ar recomanda folosirea unui circuit imprimat sau a unor
+fire de calitate superioare. Totuși, acestea depășesc scopul lucrării de față.
+
+\subsection{Componentele folosite}
+Circuitul necesită un număr redus de componente:
+\begin{itemize}
+	\item placa de dezvoltare WeAct Studio Black Pill v2, bazată pe microcontroller-ul
+	      STM32F411;
+	\item ceasul DGT3000;
+	\item un cablu cu mufă jack stereo de 3.5 mm, tip tată;
+	\item doui rezistori de 4.7 k$\Omega$;
+	\item un cablu USB, pentru alimentarea plăcii și comunicația cu calculatorul;
+	\item un programator ST-Link V2, necesar doar la încărcarea și depanarea programului.
+\end{itemize}
+
+\subsection{Schema electronică}
+Schema circuitului este redată în figura \ref{fig:schema_opendgt}, iar
+conexiunile dintre ceas și placă sunt rezumate în tabelul
+\ref{tab:conexiuni_ceas}.
+
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=\textwidth]{img/board_circuit.pdf}
 	\caption{Schema electronică a OpenDGT}
+	\label{fig:schema_opendgt}
 \end{figure}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{|l|l|l|l|}
+		\hline
+		\textbf{Contact jack}    & \textbf{Semnal} & \textbf{Pin I2C1}        & \textbf{Pin I2C2} \\ \hline
+		Tip      & SCL             & PB6                      & PB10              \\ \hline
+		Ring   & SDA             & PB7                      & PB3               \\ \hline
+		Sleeve & GND             & \multicolumn{2}{c|}{GND}                     \\ \hline
+	\end{tabular}
+	\caption{Conexiunile dintre mufa ceasului și placa Black Pill}
+	\label{tab:conexiuni_ceas}
+\end{table}
+
+\paragraph{Legarea celor două module I\textsuperscript{2}C.} Fiecare linie a magistralei ajunge la doi pini ai microcontroller-ului.
+Motivul este cel prezentat în secțiunile anterioare: ceasul își trimite
+răspunsurile inițiind el însuși o tranzacție, deci placa trebuie să poată atât
+transmite, cât și asculta. Modulul I2C1 trimite comenzile, iar I2C2
+recepționează mesajele ceasului. Cele două module sunt legate în paralel, pe
+aceeași magistrală, astfel că nu sunt necesare fire suplimentare spre ceas.
+
+\paragraph{Rezistori de tip pull-up}
+Ieșirile I\textsuperscript{2}C sunt de tip \textit{open-drain}: un dispozitiv
+poate doar să tragă linia la masă, nivelul logic \textit{high} fiind obținut
+printr-un rezistor de ridicare (\textit{pull-up}). În circuit acest rol este
+îndeplinit de R1 (SCL) și R2 (SDA), de câte 4.7 k$\Omega$, legate la ieșirea de
+3.3 V a plăcii. Rezistoarele interne ale microcontrollerului nu sunt activate
+în program.
+
+Valoarea aleasă se încadrează în limitele specificației I\textsuperscript{2}C
+\cite{nxp_i2c}. Aceasta impune ca nivelul \textit{low}, de cel mult 0.4 V, să
+fie atins la un curent de 3 mA, de unde rezultă valoarea minimă:
+\begin{equation}
+	R_{min} = \frac{V_{DD} - V_{OL}}{I_{OL}} = \frac{3.3\,V - 0.4\,V}{3\,mA}
+	\approx 967\,\Omega
+\end{equation}
+Limita superioară este dată de timpul de creștere al semnalului, de maximum
+1000 ns la frecvența de 100 kHz. Pentru rezistoarele de 4.7 k$\Omega$,
+capacitatea maximă admisă a magistralei este:
+\begin{equation}
+	C_{max} = \frac{t_r}{0.8473 \cdot R} =
+	\frac{1000\,ns}{0.8473 \cdot 4.7\,k\Omega} \approx 251\,pF
+\end{equation}
+Pentru un cablu scurt și doar două dispozitive conectate, această valoare este
+de așteptat să fie suficientă.
+
+\paragraph{Alimentarea.}
+Placa este alimentată prin USB, regulatorul ei furnizând tensiunea de 3.3 V,
+iar ceasul rămâne alimentat de la propriile baterii. Prin cablul jack nu se
+transmite deci alimentare, ci doar cele două semnale și masa. Legătura de masă
+este obligatorie, deoarece oferă ambelor dispozitive aceeași referință de
+tensiune. Întrucât microcontrollerul lucrează la 3.3 V, nu a fost necesar un
+circuit de adaptare a nivelelor logice.
+
+\paragraph{Comutatorul și LED-ul.}
+Pe linia SCL schema mai cuprinde un comutator (SW0) și un LED. Acestea provin
+din varianta inițială a proiectului, care prevedea conectarea a până la trei
+ceasuri, fiecare având propriul comutator și propriul LED. Ele nu sunt necesare
+pentru comunicația cu un singur ceas.
+
+\subsection{Montajul}
+Montajul realizat este prezentat în figura \ref{fig:montaj}. În prim-plan se
+află ceasul, conectat prin cablul jack la placa de test pe care sunt așezate
+Black Pill și rezistoarele de ridicare. Placa este legată la calculator prin
+cablul USB, iar programatorul ST-Link (în dreapta) este conectat la pinii
+dedicați interfeței SWD.
 
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=\textwidth]{img/montaj.jpg}
 	\caption{Montajul realizat}
+	\label{fig:montaj}
 \end{figure}
+
+La realizarea cablului trebuie ținut cont că firele cablurilor audio sunt
+adesea acoperite cu un strat izolator de email, care trebuie îndepărtat înainte
+de lipire, în caz contrar contactul electric fiind compromis. Este recomandată
+și verificarea cu multimetrul a corespondenței dintre fire și contactele mufei,
+culorile acestora nefiind standardizate.
+
+Textul \texttt{OPENDGT} afișat pe ecranul ceasului confirmă funcționarea
+circuitului: comanda de afișare a fost transmisă prin magistrala
+I\textsuperscript{2}C și executată de ceas.

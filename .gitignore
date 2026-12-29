@@ -7,6 +7,13 @@ doc/thesis/*.toc
 doc/thesis/*.gz
 doc/thesis/*.pdf
 doc/thesis/*.log
+doc/thesis/*.bbl
+doc/thesis/*.blg
+doc/thesis/*.bcf
+doc/thesis/*.xml
+doc/thesis/*.fls
+doc/thesis/*.fdb_latexmk
+doc/thesis/*.out
 
 # PlantUML generated files
 doc/sw/*.png

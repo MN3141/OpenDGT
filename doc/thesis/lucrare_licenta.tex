@@ -1,7 +1,14 @@
 \documentclass[]{report}
+\usepackage[romanian]{babel}
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{url}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
 \title{Lucrare de licență}
+\titleformat{\chapter}
+{\normalfont\Huge\bfseries}
+{\thechapter}{1em}{}
 \author{Neag Mihai}
 \date{2026}
 \begin{document}
@@ -9,5 +16,11 @@
 	\clearpage
 	\tableofcontents
 	\clearpage
-	\include{cerinte}
+	\include{introducere}
+	\include{consideratii}
+	\include{rezolvare}
+	\include{rezultate}
+	\include{concluzii}
+	\bibliographystyle{IEEEtran}
+	\bibliography{bibliografie}
 \end{document}

@@ -1,0 +1,80 @@
+\section{Aplicația client OpenDGTCom}
+
+OpenDGTCom este o aplicație grafică simplă, scrisă în Python, prin care ceasul
+DGT3000 poate fi controlat și observat de pe calculator. Ea permite trimiterea
+unui text pe afișajul ceasului, împreună cu simbolurile și semnalul sonor
+asociate, și afișează mesajele pe care ceasul le trimite pe magistrala
+I\textsuperscript{2}C. Interfața este realizată cu modulul \texttt{tkinter},
+iar comunicarea cu microcontrollerul are loc printr-un port serial virtual
+(USB), cu ajutorul bibliotecii \texttt{pyserial}. Aplicația nu implementează
+protocolul de comandă al ceasului: construirea cadrelor
+I\textsuperscript{2}C și așteptarea confirmărilor rămân în sarcina
+microcontrollerului.
+
+\subsection{Interfața grafică}
+Fereastra principală reproduce așezarea elementelor de pe afișajul ceasului și
+cuprinde:
+\begin{itemize}
+    \item 11 celule de text, câte una pentru fiecare caracter al afișajului. Sunt
+          acceptate doar caractere ASCII imprimabile, literele mici fiind transformate în
+          majuscule, iar un text lipit din clipboard este distribuit automat în celule;
+    \item butoane pentru steaguri, puncte și două puncte, plasate în jurul celulelor,
+          în pozițiile corespunzătoare de pe afișaj;
+    \item casete de bifat pentru semnalul sonor și pentru regele alb sau negru al
+          fiecărei părți;
+    \item un jurnal al mesajelor transmise (TX) și recepționate (RX);
+    \item butoanele \textit{Send}, care trimite conținutul către ceas, și \textit{Help},
+          care deschide o scurtă descriere a aplicației.
+\end{itemize}
+
+\subsection{Trimiterea unui text}
+La apăsarea butonului \textit{Send}, aplicația trimite microcontrollerului un
+pachet de 15 octeți, descris în tabelul \ref{tab:client_pachet}. Celulele goale
+sunt transmise ca spații, astfel încât fiecare caracter să își păstreze
+poziția. La recepție, microcontrollerul transformă pachetul într-o comandă
+\textit{Display}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|p{0.55\textwidth}|}
+        \hline
+        \textbf{Octet} & \textbf{Câmp}      & \textbf{Descriere}                                               \\ \hline
+        0              & comandă            & caracterul \texttt{D} (\texttt{0x44})                            \\ \hline
+        1              & semnal sonor       & durata în unități de 62,5 ms: 3 dacă este activat, altfel 0      \\ \hline
+        2              & simboluri stânga   & mască de biți, cu aceleași valori ca în comanda \textit{Display} \\ \hline
+        3              & simboluri dreapta  & mască de biți, cu aceleași valori ca în comanda \textit{Display} \\ \hline
+        4--14          & text               & cele 11 caractere, codificate ASCII                              \\ \hline
+    \end{tabular}
+    \caption{Pachetul trimis de aplicația client}
+    \label{tab:client_pachet}
+\end{table}
+
+\subsection{Recepția și interpretarea mesajelor}
+Microcontrollerul retransmite cadrele primite de la ceas unul după altul, fără
+octetul de adresă I\textsuperscript{2}C. Aplicația verifică portul serial la
+fiecare 20 ms, adaugă octeții primiți într-un buffer și îi separă în cadre pe
+baza câmpului de lungime. Întrucât acesta include și octetul de adresă,
+lungimea reală a unui cadru recepționat este mai mică cu 1. Verificarea se face
+prin mecanismul de temporizare al \texttt{tkinter}, fără un fir de execuție
+separat, iar interfața rămâne utilizabilă între verificări.
+
+Fiecare cadru apare în jurnal atât în formă hexazecimală, cât și interpretat:
+pentru \textit{Ack} se afișează comanda confirmată și starea, pentru
+\textit{Time} timpii ambilor jucători, iar pentru \textit{Button} starea veche
+și cea nouă a butoanelor. În plus, aplicația semnalează evenimentele deduse din
+aceste cadre:
+\begin{itemize}
+    \item butoanele frontale sunt raportate la eliberare, cele apăsate împreună formând
+          un singur eveniment;
+    \item butonul pornit/oprit este raportat atât la apăsare, cât și la eliberare;
+    \item mutarea clapetei este raportată o singură dată, indiferent dacă apare întâi
+          într-un cadru \textit{Time} sau \textit{Button}.
+\end{itemize}
+
+\subsection{Limitări}
+Portul serial este stabilit în codul sursă, iar aplicația nu pornește dacă
+placa nu este conectată. Mesajul afișat după apăsarea butonului \textit{Send}
+arată doar că pachetul a fost scris pe portul serial; acceptarea textului de
+către ceas se poate verifica în jurnal, prin mesajul \textit{Ack}. Suma de
+control a cadrelor nu este verificată de aplicație. De asemenea, timpii ceasului
+pot fi doar urmăriți, nu și modificați din aplicație.

@@ -6,11 +6,12 @@ alcătuit codul ce rulează pe microcontroller.
 
 \subsection{Contextul sistemului}
 
-Din punct de vedere fizic (figura \ref{fig:context_fizic}), sistemul este format
-din calculatorul utilizatorului, placa adaptoare și ceasul DGT3000. Placa
-comunică cu ceasul prin I\textsuperscript{2}C, iar cu calculatorul prin portul
-USB. Ambele legături sunt bidirecționale: comenzile circulă dinspre calculator
-spre ceas, iar confirmările, timpii și starea butoanelor în sens invers.
+Din punct de vedere fizic (figura \ref{fig:context_fizic}), sistemul este
+format din calculatorul utilizatorului, placa adaptoare și ceasul DGT3000.
+Placa comunică cu ceasul prin I\textsuperscript{2}C, iar cu calculatorul prin
+portul USB. Ambele legături sunt bidirecționale: comenzile circulă dinspre
+calculator spre ceas, iar confirmările, timpii și starea butoanelor în sens
+invers.
 
 \begin{figure}[H]
 	\centering
@@ -20,9 +21,9 @@ spre ceas, iar confirmările, timpii și starea butoanelor în sens invers.
 \end{figure}
 
 Din perspectiva utilizatorului (figura \ref{fig:context_utilizator}), placa
-adaptoare nu mai este vizibilă. Acesta interacționează doar cu aplicația
-OpenDGTCom și, prin intermediul ei, cu ceasul, fără a fi nevoit să cunoască
-protocolul folosit de acesta.
+conținând cipul de STM32F411 nu mai este vizibilă. Acesta interacționează doar
+cu aplicația OpenDGTCom și, prin intermediul ei, cu ceasul, fără a fi nevoit să
+cunoască protocolul folosit de acesta.
 
 \begin{figure}[H]
 	\centering
@@ -35,7 +36,7 @@ protocolul folosit de acesta.
 
 Codul de pe microcontroller este organizat pe nivele (figura
 \ref{fig:nivele_sw}), cu scopul de a separa protocolul ceasului de
-particularitățile plăcii folosite. Astfel, la schimbarea microcontrollerului,
+particularitățile plăcii folosite. Astfel, la schimbarea microcontroller-ului,
 biblioteca \texttt{opendgtlib} rămâne nemodificată.
 
 \begin{figure}[H]
@@ -62,8 +63,8 @@ biblioteca \texttt{opendgtlib} rămâne nemodificată.
 \subsubsection{Biblioteca OpenDGTLib}
 \begin{sloppypar}
 	Biblioteca (\texttt{opendgtlib.c}) implementează protocolul ceasului:
-	construirea cadrelor, calculul și verificarea sumei de control, așteptarea
-	confirmărilor și repetarea comenzilor eșuate. Interfața sa publică, declarată
+	transmiterea cadrelor, calculul și verificarea sumei de control, așteptarea
+	confirmărilor și repetarea comenzilor eșuate. Interfața sa declarată
 	în \texttt{opendgtlib.h}, cuprinde operații precum
 	\texttt{DGT3000\_Configure}, \texttt{DGT3000\_Display},
 	\texttt{DGT3000\_SetNRun} sau \texttt{DGT3000\_GetState}.
@@ -71,17 +72,17 @@ biblioteca \texttt{opendgtlib} rămâne nemodificată.
 
 \begin{sloppypar}
 	Codul bibliotecii nu include niciun fișier al producătorului
-	microcontrollerului. Operațiile care depind de hardware sunt doar declarate, în
+	microcontroller-ului. Operațiile care depind de hardware sunt doar declarate, în
 	\texttt{opendgtlib\_port.h}, urmând a fi implementate de nivelul inferior.
 	Legătura dintre cele două se face la \textit{link-editare}, astfel că lipsa unei
 	funcții este semnalată încă din etapa de compilare a proiectului.
 \end{sloppypar}
 
 \subsubsection{Nivelul de abstractizare hardware}
-Prin acest nivel înțelegem codul specific plăcii țintă, aflat în cazul nostru în
-fișierul \texttt{dgt\_port.c}. El face legătura între funcțiile cerute de
-bibliotecă și biblioteca HAL (Hardware Abstraction Layer) oferită de ST, conform
-tabelului \ref{tab:port_stm32}.
+Prin acest nivel înțelegem codul specific plăcii țintă, aflat în cazul nostru
+în fișierul \texttt{dgt\_port.c}. El face legătura între funcțiile cerute de
+bibliotecă și biblioteca HAL (Hardware Abstraction Layer) oferită de ST,
+conform tabelului \ref{tab:port_stm32}.
 
 \begin{table}[H]
 	\centering
@@ -102,23 +103,23 @@ tabelului \ref{tab:port_stm32}.
 	\texttt{dgt\_port.c} traduce erorile raportate de HAL în valori proprii
 	bibliotecii: adresă neconfirmată, coliziune pe magistrală sau altă eroare. Pe
 	baza lor, \texttt{opendgtlib} poate decide, de exemplu, să trezească ceasul
-	atunci când acesta nu își confirmă adresa, indiferent de microcontrollerul
+	atunci când acesta nu își confirmă adresa, indiferent de microcontroller-ul
 	folosit. Pentru o altă placă se scrie un nou fișier de acest tip, în propriul
 	subdirector din \texttt{target/}, alături de codul de inițializare și de
 	aplicația aferentă.
 \end{sloppypar}
 
-Tot aici se află recepția cadrelor de la ceas și punerea lor în așteptare pentru
-transmiterea prin USB.
+Tot aici se află recepția cadrelor de la ceas și punerea lor în așteptare
+pentru transmiterea prin USB.
 
 \subsubsection{Hardware}
-Ultimul nivel este reprezentat de microcontrollerul STM32F411 și de perifericele
-sale. Deoarece ceasul își trimite răspunsurile ca tranzacții de scriere inițiate
-de el, sunt folosite două module I\textsuperscript{2}C: I2C1, cu rol de
-\textit{controller}, pentru trimiterea comenzilor, și I2C2, cu rol de
-\textit{peripheral}, care ascultă la adresa \texttt{0x10} și la adresa de
-\textit{general call}. Lor li se adaugă modulul USB, prin care placa apare pe
-calculator ca port serial virtual.
+Ultimul nivel este reprezentat de microcontroller-ul STM32F411 și de
+perifericele sale. Deoarece ceasul își trimite răspunsurile ca cereri de
+scriere inițiate de el, sunt folosite două periferice I\textsuperscript{2}C:
+I2C1, cu rol de \textit{controller}, pentru trimiterea comenzilor, și I2C2, cu
+rol de \textit{peripheral}, care ascultă la adresa \texttt{0x10} și la adresa
+de \textit{broadcast}. Lor li se adaugă modulul USB, prin care placa apare
+pe calculator ca port serial virtual.
 
 \subsection{Fluxul datelor}
 
@@ -143,8 +144,8 @@ pași:
 	confirmare. La sfârșitul fiecărui cadru, acesta urmează două căi:
 \end{sloppypar}
 \begin{itemize}
-	\item este transmis funcției \texttt{DGT3000\_OnFrameReceived}, care îi verifică
-	      suma de control și reține confirmarea, timpii sau poziția clapetei;
+	\item este transmis funcției \texttt{DGT3000\_OnFrameReceived}, care îi verifică suma
+	      de control și reține confirmarea, timpii sau poziția clapetei;
 	\item este adăugat într-o coadă circulară, din care bucla principală îl trimite prin
 	      USB către calculator.
 \end{itemize}
@@ -152,5 +153,5 @@ pași:
 Coada este necesară deoarece cadrele sosesc în întrerupere, în timp ce
 transmisia prin USB se face din bucla principală, care poate fi ocupată cu o
 comandă în curs. Ea poate reține cel mult 15 cadre, cele sosite când este plină
-fiind ignorate. Această pierdere afectează doar mesajele vizibile în OpenDGTCom,
-nu și starea ceasului reținută de bibliotecă.
+fiind ignorate. Această pierdere afectează doar mesajele vizibile în
+OpenDGTCom, nu și starea ceasului reținută de bibliotecă.

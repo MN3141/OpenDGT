@@ -1,2 +1,135 @@
 \chapter{Rezultate}
-REZULTATE
+\label{chap:rezultate}
+
+În acest capitol prezentăm comportamentul observat al sistemului și resursele pe
+care le ocupă acesta pe microcontroller. Verificarea a fost făcută pe montajul
+din figura \ref{fig:montaj}, urmărind afișajul ceasului și mesajele înregistrate
+de OpenDGTCom.
+
+\section{Comunicația cu ceasul}
+
+\subsection{Inițializarea}
+Tabelul \ref{tab:rezultate_ack} conține confirmările trimise de ceas la pornirea
+plăcii, în ordinea în care apar în log-ul aplicației. Cadrele sunt redate fără
+octetul de adresă, așa cum sunt transmise prin USB.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{|l|l|l|l|}
+		\hline
+		\textbf{Comandă}      & \textbf{Cadru recepționat}    & \textbf{Stare} & \textbf{Rezultat} \\ \hline
+		\textit{Change State} & \texttt{10 08 01 0B 08 03 7D} & \texttt{0x08}  & acceptată         \\ \hline
+		\textit{Set And Run}  & \texttt{10 08 01 0A 08 05 04} & \texttt{0x08}  & acceptată         \\ \hline
+		\textit{End Display}  & \texttt{10 08 01 07 0D 05 D4} & \texttt{0x0D}  & afișaj deja gol   \\ \hline
+		\textit{Display}      & \texttt{10 08 01 06 28 05 F1} & \texttt{0x28}  & acceptată         \\ \hline
+	\end{tabular}
+	\caption{Confirmările primite la inițializare}
+	\label{tab:rezultate_ack}
+\end{table}
+
+Fiecare confirmare apare o singură dată, iar nicio comandă nu a fost refuzată.
+Eventualele încercări rămase fără răspuns nu ar fi însă vizibile în log, acesta
+cuprinzând doar mesajele primite de la ceas. Lipsa unei confirmări pentru
+\textit{Set Central Control} indică faptul că ceasul a acceptat direct trecerea în
+modul 25. În urma acestei secvențe, pe
+ecran a apărut textul \texttt{OPENDGT}, vizibil în figura \ref{fig:montaj}.
+
+\subsection{Setarea și citirea timpilor}
+Înainte de configurare, cadrele \textit{Time} indicau \texttt{0:00:00} pentru ambii
+jucători. După comanda \textit{Set And Run}, ele au devenit:
+\begin{verbatim}
+10 18 04 01 80 10 00 00 10 00 80 10
+00 00 00 00 19 05 00 01 22 0D 9E
+\end{verbatim}
+Octeții \texttt{00 10 00}, prezenți atât pentru partea stângă, cât și pentru cea
+dreaptă, corespund valorii \texttt{0:10:00}, adică exact timpului inițial stabilit în
+program. Timpul trimis de placă a fost deci aplicat de ceas, iar cel raportat de
+ceas a fost interpretat corect.
+
+\subsection{Afișarea unui text trimis de pe calculator}
+Pentru a verifica întregul traseu dintre calculator și ceas, din OpenDGTCom a fost
+trimis textul \texttt{ULBS}. Log-ul a înregistrat următoarele mesaje:
+\begin{verbatim}
+TX  "   ULBS    "  beep 0, icons L 00 R 00
+RX  ACK 07 End display, status 18    10 08 01 07 18 05 63
+RX  ACK 06 Display, status 28        10 08 01 06 28 05 F1
+\end{verbatim}
+
+De această dată, starea primită pentru \textit{End Display} este \texttt{0x18}, ai
+cărei ultimi trei biți sunt 0: textul anterior a fost șters, spre deosebire de
+inițializare, când afișajul era gol. Ambele situații descrise în protocol au fost
+astfel întâlnite în practică. Cadrele \textit{Time} au continuat să sosească după
+afișare, cu timpii nemodificați.
+
+\subsection{Verificarea sumei de control}
+Suma de control a fost recalculată pentru fiecare dintre cele șapte cadre distincte
+înregistrate în log, rezultatul coincizând de fiecare dată cu ultimul octet
+recepționat. Calculul arată și cui a fost adresat fiecare cadru (tabelul
+\ref{tab:rezultate_crc}), deoarece suma include octetul de adresă.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{|p{0.52\textwidth}|l|}
+		\hline
+		\textbf{Mesaj}                                                                              & \textbf{Adresă folosită în calcul}    \\ \hline
+		\textit{Ack} pentru \textit{Change State}, \textit{Set And Run} și \textit{End Display} (afișaj gol) & \texttt{0x20} (placa)                 \\ \hline
+		\textit{Ack} pentru \textit{Display} și \textit{End Display} (text șters)                   & \texttt{0x00} (\textit{broadcast}) \\ \hline
+		\textit{Time}                                                                               & \texttt{0x00} (\textit{broadcast}) \\ \hline
+	\end{tabular}
+	\caption{Destinația cadrelor, dedusă din suma de control}
+	\label{tab:rezultate_crc}
+\end{table}
+
+Rezultatul confirmă polinomul folosit și necesitatea activării adresei de
+\textit{broadcast}: în lipsa ei, placa nu ar primi nici timpii, nici
+confirmarea textelor afișate.
+
+\section{Resursele utilizate}
+\begin{sloppypar}
+	Tabelul \ref{tab:rezultate_memorie} prezintă memoria ocupată de program,
+	raportată de \texttt{arm-none-eabi-size} pentru configurația implicită a
+	proiectului (GCC 14.2, opțiunea \texttt{-Og}).
+\end{sloppypar}
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{|l|r|r|r|}
+		\hline
+		\textbf{Memorie} & \textbf{Ocupat (octeți)} & \textbf{Disponibil (octeți)} & \textbf{Procent} \\ \hline
+		Flash            & 25 252                   & 524 288                      & 4,8\%            \\ \hline
+		RAM              & 13 536                   & 131 072                      & 10,3\%           \\ \hline
+	\end{tabular}
+	\caption{Memoria ocupată pe STM32F411CEU6}
+	\label{tab:rezultate_memorie}
+\end{table}
+
+\begin{sloppypar}
+	Din acest total, biblioteca \texttt{opendgtlib} ocupă doar 1647 de octeți de
+	Flash, din care 256 reprezintă tabela pentru suma de control, și 14 octeți de
+	RAM. Restul memoriei Flash revine în cea mai mare parte bibliotecilor HAL și USB.
+	Cel mai mare consumator de RAM din codul propriu este \texttt{dgt\_port.c}, cu
+	4371 de octeți, folosiți aproape în întregime de coada de 16 poziții a câte 256
+	de octeți în care sunt reținute cadrele pentru calculator. Biblioteca ar putea fi
+	deci folosită și pe microcontrollere cu mult mai puțină memorie.
+\end{sloppypar}
+
+\section{Timpi de execuție}
+Următoarele valori nu au fost măsurate, ci rezultă din întârzierile stabilite în
+program:
+\begin{itemize}
+	\item trezirea ceasului durează cel puțin 9 secunde, deoarece comanda
+	      \textit{Ping} este trimisă de nouă ori, cu o pauză de o secundă după
+	      fiecare; ea reprezintă cea mai mare parte a timpului de pornire;
+	\item afișarea unui text durează cel puțin 50 ms, fiind precedată de ștergerea
+	      afișajului, iar înaintea fiecărei comenzi existând o pauză de 25 ms.
+\end{itemize}
+
+Durata trezirii ar putea fi redusă prin așteptarea mesajului \textit{Hello} în
+locul unui număr fix de încercări.
+
+\section{Limitele verificării}
+Rezultatele de mai sus provin dintr-o singură sesiune de lucru, cu un singur ceas.
+Log-ul prezentat nu cuprinde mutarea clapetei, apăsarea butoanelor, semnalul
+sonor sau simbolurile de pe afișaj și nici situații de eroare, precum
+deconectarea ceasului în timpul funcționării. Nu a fost măsurată nici rata
+cadrelor pierdute într-o funcționare îndelungată.

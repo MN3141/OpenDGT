@@ -1,2 +1,74 @@
-\section{Concluzii și dezvoltări ulterioare}
-CONCLUZII
+\chapter{Concluzii și dezvoltări ulterioare}
+
+\section{Concluzii}
+Scopul acestei lucrări a fost interfațarea ceasului DGT3000 cu un calculator,
+folosind un microcontroller STM32F411. Raportat la cerințele stabilite în
+introducere, rezultatele sunt următoarele:
+\begin{enumerate}
+	\item \textbf{Biblioteca pentru interfața cu ceasul.} \texttt{opendgtlib}
+	      poate trezi și configura ceasul, afișa texte însoțite de simboluri și
+	      semnal sonor, seta, porni și opri timpii jucătorilor și citi timpii și
+	      poziția clapetei.
+	\item \textbf{Comunicația prin USB.} Placa apare pe calculator ca port serial
+	      virtual, fiind necesar un singur cablu între aceasta și calculator.
+	\item \textbf{Aplicația pentru comunicația bidirecțională.} OpenDGTCom trimite
+	      texte spre ceas și afișează, în formă interpretată, mesajele primite de
+	      la acesta.
+\end{enumerate}
+
+Principala dificultate a constituit-o lipsa unei documentații oficiale a
+protocolului. Acesta a fost dedus din codul sursă al bibliotecii DGTPi, iar
+conexiunile mufei, din măsurători proprii. Descrierea rezultată poate servi
+drept punct de plecare celor care doresc să lucreze cu acest ceas.
+
+O altă particularitate este schimbarea rolurilor pe magistrala
+I\textsuperscript{2}C, ceasul inițiind el însuși transmiterea răspunsurilor.
+Folosirea a două module I\textsuperscript{2}C, dintre care unul ascultă
+permanent în întrerupere, a permis recepția mesajelor și în timpul execuției
+unei comenzi.
+
+Biblioteca nu depinde de codul producătorului microcontroller-ului: portarea
+presupune implementarea a trei funcții și recepția cadrelor trimise de ceas.
+Portabilitatea a fost urmărită prin proiectare, însă soluția a fost realizată
+doar pentru STM32F411.
+
+\section{Limitări}
+\begin{itemize}
+	\item Din OpenDGTCom se pot trimite doar simboluri alfanumerice; timpul inițial este
+	      stabilit în codul de pe microcontroller.
+	\item Biblioteca reține timpii și poziția clapetei, dar nu oferă o funcție pentru
+	      citirea celorlalte butoane.
+	\item Comenzile sunt blocante, bucla principală așteptând confirmarea ceasului sau
+	      epuizarea încercărilor.
+	\item Semnificația unor câmpuri ale protocolului rămâne necunoscută.
+\end{itemize}
+
+\section{Dezvoltări ulterioare}
+Pe termen scurt, sunt avute în vedere următoarele direcții:
+\begin{itemize}
+	\item extinderea protocolului dintre calculator și placă, pentru setarea, pornirea și
+	      oprirea timpilor din aplicație;
+	\item alegerea portului serial din interfața grafică;
+	\item expunerea evenimentelor de la butoane și adăugarea comenzii de oprire a
+	      ceasului în bibliotecă;
+	\item testarea automată a bibliotecii pe calculator, înlocuind funcțiile dependente
+	      de hardware cu unele simulate;
+	\item portarea pe un al doilea microcontroller, pentru a verifica în practică
+	      portabilitatea.
+\end{itemize}
+
+Montajul de pe placa de test poate fi înlocuit cu un circuit imprimat dedicat.
+Un prim prototip, realizat în KiCAD, este prezentat în figura
+\ref{fig:prototip_pcb}.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]{img/pcb.png}
+	\caption{Prototip al unui posibil circuit imprimat}
+	\label{fig:prototip_pcb}
+\end{figure}
+
+Pe termen lung, soluția poate fi integrată în sistemul descris la începutul
+capitolului \ref{chap:rezolvare}, alături de brațul robotic și de tabla
+inteligentă DGT. Un \textit{chess engine} ar putea astfel gestiona partida,
+brațul ar muta piesele, iar ceasul ar măsura timpul ambilor jucători.

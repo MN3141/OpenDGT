@@ -14,11 +14,11 @@ azi această formulare nu mai este preferată. \cite{ti_i2c}
 În lipsa unei specificații oficiale, descrierea de mai jos a fost dedusă din codul sursă al bibliotecii publicate de DGT pentru modelul DGTPi \cite{dgtpi_lib} și din implementarea proprie, \texttt{opendgtlib}. Acolo unde semnificația unui câmp nu reiese din cod, acest lucru este menționat explicit.
 
 \subsubsection{Nivelul de transport}
-Ceasul comunică prin I\textsuperscript{2}C la o frecvență de 100 kHz.
-Particularitatea sa este că ambele părți își schimbă rolurile: pentru a trimite
-o comandă, dispozitivul nostru este \textit{controller}, iar ceasul
-\textit{peripheral}; răspunsul nu este însă citit de la ceas, ci este trimis de
-acesta printr-o nouă tranzacție de scriere, în care ceasul devine
+Ceasul comunică prin I\textsuperscript{2}C la o frecvență de 100 kHz (viteza
+standard pentru acest protocol) si presupune că ambele părți își schimbă
+rolurile: pentru a trimite o comandă, dispozitivul nostru este \textit{master},
+iar ceasul \textit{slave}; răspunsul nu este însă citit de la ceas, ci este
+trimis de acesta printr-o nouă cerere de scriere, în care ceasul devine
 \textit{controller}. Prin urmare, dispozitivul nostru trebuie să poată fi
 adresat la rândul lui, iar toate tranzacțiile de pe magistrală sunt scrieri.
 Adresele folosite sunt cele din tabelul \ref{tab:dgt_adrese}.
@@ -27,11 +27,11 @@ Adresele folosite sunt cele din tabelul \ref{tab:dgt_adrese}.
     \centering
     \begin{tabular}{|l|l|p{0.42\textwidth}|}
         \hline
-        \textbf{Adresă (7 biți)} & \textbf{Octet transmis} & \textbf{Rol}                                             \\ \hline
-        \texttt{0x08}            & \texttt{0x10}           & ceasul, pentru comenzi obișnuite                         \\ \hline
-        \texttt{0x28}            & \texttt{0x50}           & ceasul, doar pentru comanda de trezire                   \\ \hline
-        \texttt{0x10}            & \texttt{0x20}           & dispozitivul care controlează ceasul                     \\ \hline
-        \texttt{0x00}            & \texttt{0x00}           & mesaje către toate dispozitivele (\textit{general call}) \\ \hline
+        \textbf{Adresă (7 biți)} & \textbf{Octet transmis} & \textbf{Rol}                                          \\ \hline
+        \texttt{0x08}            & \texttt{0x10}           & ceasul, pentru comenzi obișnuite                      \\ \hline
+        \texttt{0x28}            & \texttt{0x50}           & ceasul, doar pentru comanda de trezire                \\ \hline
+        \texttt{0x10}            & \texttt{0x20}           & dispozitivul care controlează ceasul                  \\ \hline
+        \texttt{0x00}            & \texttt{0x00}           & mesaje către toate dispozitivele (\textit{broadcast}) \\ \hline
     \end{tabular}
     \caption{Adresele I\textsuperscript{2}C folosite de DGT3000}
     \label{tab:dgt_adrese}
@@ -117,9 +117,9 @@ octetul 4 codul comenzii la care se răspunde, iar în octetul 5 starea:
     \item pentru \textit{Set And Run}, \textit{Change State} și \textit{Set Central
               Control}, valoarea \texttt{0x08} înseamnă că cererea a fost acceptată;
     \item pentru \textit{End Display}, ceasul răspunde fie imediat, la adresa noastră, cu
-          \texttt{0x05} (afișajul era deja gol), fie prin \textit{general call}, cu
+          \texttt{0x05} (afișajul era deja gol), fie prin \textit{broadcast}, cu
           \texttt{0x00}, după ștergerea textului (se compară doar ultimii trei biți);
-    \item pentru \textit{Display}, răspunsul vine prin \textit{general call}; comanda
+    \item pentru \textit{Display}, răspunsul vine prin \textit{broadcast}; comanda
           este refuzată dacă starea mascată cu \texttt{0xF3} este \texttt{0x23}, adică un
           alt text este deja afișat.
 \end{itemize}
@@ -195,15 +195,17 @@ ce genera semnale de UART (Universal Asynchronous Receiver Transmitter;
 protocol serial) iar acestea erau transportate folosind standardul RS-232 ce
 specifica nivelele de tensiune, valorile logice ale acestora, tipul de semnale
 admise, lungimea maximă a cablului și tipul conectorului. Chiar dacă în zilele
-de azi nu mai există astfel de port la calculatoarele personale, fiind
-înlocuit de standardul USB, la nivel de aplicație încă este prezent în
-sistemele de operare. Probabil că mulți au sesizat pe sistemele de tip
-Windows\cite{win_com} prezența unui COM atunci când și-au conectat un
-dispozitiv pe portul USB sau ttyACM pentru cei care folosesc distribuții de
-Linux. Poate părea ciudat la prima vedere, dar standardul USB definește o clasă
-de comunicație ce permite simularea vechii interfețe seriale\cite{usb_adc} cu
-scopul de a păstra compatibilitatea software a aplicațiilor (în timp ce
-compatibilitatea hardware este realizată prin circuite specializate de
-conversie a semnalelor logice). \\
+de azi nu mai există astfel de port la calculatoarele personale, fiind înlocuit
+de standardul USB, la nivel de aplicație încă este prezent în sistemele de
+operare. Într-adevăr, pe sistemele de tip Windows\cite{win_com} poate fi
+observat prezența unui COM atunci când este conectat un dispozitiv pe portul
+USB sau ttyACM pentru distribuții de Linux. Poate părea ciudat la prima vedere,
+dar standardul USB definește o clasă de comunicație ce permite simularea vechii
+interfețe seriale\cite{usb_adc} cu scopul de a păstra compatibilitatea software
+a aplicațiilor (în timp ce compatibilitatea hardware este realizată prin
+circuite specializate de conversie a semnalelor logice). \\
 
-Evident, se putea opta pentru realizarea comunicației dintru MCU și calculator prin USB „pur”, însă modul facil de a prelucra cadrele pe calculator (mai ales folosind biblioteca pyserial) a constituit un argument favorabil vechiului protocol serial.
+Evident, se putea opta pentru realizarea comunicației dintru MCU și calculator
+prin USB „pur”, însă modul facil de a prelucra cadrele pe calculator (mai ales
+folosind biblioteca pyserial) a constituit un argument favorabil vechiului
+protocol serial.

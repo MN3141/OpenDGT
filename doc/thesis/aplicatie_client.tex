@@ -22,10 +22,16 @@ cuprinde:
           în pozițiile corespunzătoare de pe afișaj;
     \item casete de bifat pentru semnalul sonor și pentru regele alb sau negru al
           fiecărei părți;
-    \item un jurnal al mesajelor transmise (TX) și recepționate (RX);
+    \item un log al mesajelor transmise (TX) și recepționate (RX);
     \item butoanele \textit{Send}, care trimite conținutul către ceas, și \textit{Help},
           care deschide o scurtă descriere a aplicației.
 \end{itemize}
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.7\textwidth]{img/client_app.png}
+	\caption{Interfața grafică a aplicației client}
+\end{figure}
 
 \subsection{Trimiterea unui text}
 La apăsarea butonului \textit{Send}, aplicația trimite microcontrollerului un
@@ -58,7 +64,7 @@ lungimea reală a unui cadru recepționat este mai mică cu 1. Verificarea se fa
 prin mecanismul de temporizare al \texttt{tkinter}, fără un fir de execuție
 separat, iar interfața rămâne utilizabilă între verificări.
 
-Fiecare cadru apare în jurnal atât în formă hexazecimală, cât și interpretat:
+Fiecare cadru apare în log atât în formă hexazecimală, cât și interpretat:
 pentru \textit{Ack} se afișează comanda confirmată și starea, pentru
 \textit{Time} timpii ambilor jucători, iar pentru \textit{Button} starea veche
 și cea nouă a butoanelor. În plus, aplicația semnalează evenimentele deduse din
@@ -75,6 +81,6 @@ aceste cadre:
 Portul serial este stabilit în codul sursă, iar aplicația nu pornește dacă
 placa nu este conectată. Mesajul afișat după apăsarea butonului \textit{Send}
 arată doar că pachetul a fost scris pe portul serial; acceptarea textului de
-către ceas se poate verifica în jurnal, prin mesajul \textit{Ack}. Suma de
+către ceas se poate verifica în log, prin mesajul \textit{Ack}. Suma de
 control a cadrelor nu este verificată de aplicație. De asemenea, timpii ceasului
 pot fi doar urmăriți, nu și modificați din aplicație.
